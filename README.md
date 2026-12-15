@@ -1,0 +1,116 @@
+# Flowers
+
+A 3D flower garden you can watch grow, and a small plant-care game built on top of it.
+
+There are two ways to run it:
+
+- **The browser page**, `Flower Garden.html`. Download it and open it with a double-click. No install and no server.
+- **The desktop app**, in `flowers_py/`. A Python app (PyVista and Qt) with the same look and features.
+
+Both are built from the same Python code, so they behave the same way.
+
+## What's inside
+
+### Flower Garden
+
+- 60 kinds of flowers, each made from points, petals, hairs and roots, swaying in the wind
+- Each flower grows from seed: roots, stem, leaves, bud, then the open flower
+- A glass box with a block of soil, so you can watch the roots grow underground
+- Weather: Clear, Sunny, Rain, Storm, Snow, Fog and Windy, with clouds, a sun and falling rain or snow
+- Time of day and lighting: dawn, day, dusk and night, plus a grow lamp and fill light
+- 7 kinds of soil: loam, sandy, chalky, clay, woodland, acid and bark
+- Water, temperature and food sliders; the plant shows when it's too wet, too dry, too cold, too hot, hungry or overfed
+- Labels on each part of the plant: click one to read about it
+- Two ways to look around: Follow cursor (the view tilts with the mouse) and Drag 360
+
+### Flower Sim
+
+A game mode where you keep a plant alive with a few actions.
+
+- **Modes:**
+  - **Sandbox:** no limits, nothing dies
+  - **Rescue:** bring a struggling plant back to stable
+  - **Growth:** grow the plant from seed to full bloom
+  - **Survival:** last 4 minutes of rough weather
+- **Actions:** Water, Cover, Heat lamp, Fertilizer, Mulch and Stake. Each has a limited number of charges that refill over time. Hover a button to see what it does and how many are left.
+- **Readings:** health, roots, growth, water, temperature and food, with the range each flower likes.
+- **Hints:** advice on which action to use and when.
+- **Autoplay:** a careful player makes the moves and starts a new run when one ends.
+- **New seed:** a new random flower, starting state and forecast, and a random mode.
+- **Replay:** watch your run again, with your actions.
+
+Every run comes from a seed, so the same seed always plays out the same way, in the app and in the browser.
+
+## Keys
+
+| Key | What it does |
+| --- | --- |
+| S | Switch between Flower Garden and Flower Sim |
+| Space | Pause or resume |
+| L | Labels on or off |
+| T | Next time of day |
+| I | Open the Light list |
+| W | Next weather (Garden only) |
+| G | Growth on or off (Garden only) |
+| 2 | Growth speed 1× or 2× (Garden only) |
+| A | Autoplay on or off (Sim only) |
+
+## Running the desktop app
+
+You need Python 3.12 or newer.
+
+```powershell
+git clone https://github.com/steamedbunss/Flowers.git
+cd Flowers\flowers_py
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+python main.py
+```
+
+On macOS or Linux, activate the environment with `source .venv/bin/activate` instead.
+
+Other ways to start it:
+
+```powershell
+python main.py --flower rose --seed 5   # a given flower and bouquet
+python run.py                           # live reload: the app restarts when the code changes
+python view.py --flower rose            # one bouquet in a plain window
+```
+
+## Building the browser page
+
+The page carries a copy of the Python code it needs and runs it in the browser with Pyodide. After changing that code, or the page itself in `flowers_py/web/template.html`, build it again:
+
+```powershell
+cd flowers_py
+python build_web.py
+```
+
+This writes `Flower Garden.html` next to the `flowers_py` folder.
+
+## Checks
+
+The `flowers_py/checks` folder has scripts that test the shapes, motion, weather, conditions, the sim and the windows. Run any of them from `flowers_py`, for example:
+
+```powershell
+python checks/check_sim.py
+```
+
+`check_sim.py` also checks that the browser's copy of the sim gives exactly the same results as the Python one (it needs Node.js).
+
+## Project layout
+
+```
+Flower Garden.html     the browser page (built)
+flowers_py/
+  main.py              starts the app
+  run.py               starts the app with live reload
+  build_web.py         builds the browser page
+  catalog.py           the 60 flowers and what each one needs
+  geometry/            the flower shapes, growth, weather, soil, conditions and the sim
+  render/              drawing, motion, lighting, labels and the camera
+  ui/                  the app's window, menu and panels
+  web/                 the browser page's template and the sim in JavaScript
+  checks/              test scripts and reference pictures
+```
