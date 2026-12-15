@@ -1,0 +1,2725 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Flower Garden</title>
+<style>
+  html,body{margin:0;height:100%;background:#000;overflow:hidden}
+  canvas#gl{position:fixed;inset:0;width:100%;height:100%;display:block}
+  #flowerMenu{position:fixed;inset:0;z-index:2;color:#fff;font-family:system-ui,sans-serif;pointer-events:none}
+  #menuHeader{position:absolute;top:22px;left:28px;right:28px;display:flex;justify-content:space-between;align-items:flex-start;gap:8px;text-shadow:0 2px 10px #000}
+  #menuHeader strong{flex:0 0 auto;font-size:12px;letter-spacing:.22em;text-transform:uppercase}
+  #headerActions{flex:1 1 0;min-width:0;display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:8px;pointer-events:auto}
+  #simToggle,#growthToggle,#speedToggle,#labelsToggle,#weatherToggle,#soilToggle,#timeToggle,#lightToggle,#viewMode,#refreshFlower,#randomFlower{padding:8px 12px;border:1px solid rgba(255,255,255,.3);border-radius:18px;background:rgba(0,0,0,.45);color:#fff;font:12px system-ui,sans-serif;cursor:pointer}
+  #simToggle:hover,#growthToggle:hover,#speedToggle:hover,#labelsToggle:hover,#weatherToggle:hover,#soilToggle:hover,#timeToggle:hover,#lightToggle:hover,#viewMode:hover,#refreshFlower:hover,#randomFlower:hover{background:rgba(255,255,255,.14)}
+  #simToggle:focus-visible,#growthToggle:focus-visible,#speedToggle:focus-visible,#labelsToggle:focus-visible,#weatherToggle:focus-visible,#soilToggle:focus-visible,#timeToggle:focus-visible,#lightToggle:focus-visible,#viewMode:focus-visible,#refreshFlower:focus-visible,#randomFlower:focus-visible{outline:2px solid #f3b4c3;outline-offset:3px}
+  #refreshFlower:disabled,#randomFlower:disabled{opacity:.55;cursor:wait}
+  #speedToggle:disabled{opacity:.4;cursor:not-allowed}
+  #flowerInfo{position:absolute;top:calc(76px + var(--header-extra, 0px));right:28px;left:auto;bottom:auto;width:min(360px,calc(100vw - 56px));transform:none;text-align:right;text-shadow:0 2px 12px #000}
+  #flowerTitleRow{display:flex;align-items:center;justify-content:flex-end;gap:12px}
+  #flowerInfo h1{margin:0;font-size:clamp(24px,3vw,34px);font-weight:550;letter-spacing:.04em}
+  #flowerInfo p{margin:5px 0 0;color:rgba(255,255,255,.72);font-size:14px}
+  #flowerInfo p#flowerSoil{margin:3px 0 0;color:#f3b4c3;font-size:12px;line-height:18px}
+  #flowerStatus{display:flex;align-items:center;justify-content:flex-end;min-height:18px;margin:0;color:#f3b4c3;font-size:12px}
+  .lattice-loader{--ll-color:#f5f5f5;--ll-idle:.15;--ll-done:#22c55e;--ll-error:#ef4444;display:inline-flex;align-items:center;gap:8.75px;color:var(--ll-color);font-size:14px;line-height:1}
+  .lattice-loader[hidden]{display:none}
+  .ll-visual,.ll-run,.ll-mark{display:grid;grid-template-columns:repeat(3,6px);gap:2px}
+  .ll-visual{grid-template-areas:"loader";flex:none}
+  .ll-run,.ll-mark{grid-area:loader;transition:opacity 200ms ease}
+  .ll-cell{width:6px;height:6px;border-radius:50%;background:var(--ll-color);opacity:var(--ll-idle)}
+  .ll-run .ll-cell:not(.ll-hole){animation:lattice-on 864ms infinite cubic-bezier(.77,0,.175,1);animation-delay:var(--ll-delay,0ms)}
+  .ll-run .ll-hole{opacity:.07}
+  .ll-mark{opacity:0}
+  .lattice-loader[data-status="done"] .ll-mark [data-done]{background:var(--ll-done);opacity:1}
+  .lattice-loader[data-status="error"] .ll-mark [data-error]{background:var(--ll-error);opacity:1}
+  .lattice-loader[data-status="done"] .ll-run,.lattice-loader[data-status="error"] .ll-run{opacity:0}
+  .lattice-loader[data-status="done"] .ll-mark,.lattice-loader[data-status="error"] .ll-mark{opacity:1}
+  .ll-loader-timer{font:12px ui-monospace,Consolas,monospace;opacity:.6;font-variant-numeric:tabular-nums}
+  @keyframes lattice-on{0%,100%{opacity:var(--ll-idle)}18%,42%{opacity:1}62%{opacity:var(--ll-idle)}}
+  @media(prefers-reduced-motion:reduce){.ll-run .ll-cell{animation-duration:1400ms}}
+  #flowerChooser{position:absolute;top:calc(196px + var(--header-extra, 0px));right:28px;left:auto;bottom:auto;width:min(360px,calc(100vw - 56px));pointer-events:auto}
+  #flowerSearch{box-sizing:border-box;width:100%;padding:11px 15px;border:1px solid rgba(255,255,255,.36);border-radius:22px;background:rgba(0,0,0,.68);color:#fff;font:14px system-ui,sans-serif;outline:none}
+  #flowerSearch::placeholder{color:rgba(255,255,255,.58)}
+  #flowerSearch:focus{border-color:#f3b4c3;box-shadow:0 0 0 2px rgba(243,180,195,.2)}
+  #flowerSearch:disabled{opacity:.55}
+  #flowerSuggestions{position:absolute;top:calc(100% + 8px);right:0;bottom:auto;left:0;display:none;max-height:220px;overflow:auto;padding:5px;border:1px solid rgba(255,255,255,.2);border-radius:12px;background:rgba(12,13,17,.96);box-shadow:0 12px 35px rgba(0,0,0,.55)}
+  #flowerSuggestions[data-open="true"]{display:block}
+  .flower-option{display:block;width:100%;padding:10px 12px;border:0;border-radius:7px;background:transparent;color:#fff;text-align:left;font:14px system-ui,sans-serif;cursor:pointer}
+  .flower-option:hover,.flower-option[aria-selected="true"]{background:rgba(255,255,255,.12)}
+  .flower-no-results{padding:10px 12px;color:rgba(255,255,255,.6);font-size:13px}
+  .visually-hidden{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+  @media(max-width:600px){#menuHeader{top:16px;left:16px;right:16px;gap:5px}#menuHeader strong{width:min-content}#headerActions{gap:5px}#simToggle,#growthToggle,#speedToggle,#labelsToggle,#weatherToggle,#soilToggle,#timeToggle,#lightToggle,#viewMode,#refreshFlower,#randomFlower{padding:7px 8px;font-size:11px}#flowerInfo{top:calc(66px + var(--header-extra, 0px));right:16px;width:calc(100vw - 32px)}#flowerChooser{top:calc(176px + var(--header-extra, 0px));right:16px;width:calc(100vw - 32px)}}
+  /* The growth slider (ui/growth_bar.py): bottom middle */
+  #growthBar{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);width:min(640px,calc(100vw - 56px));height:46px;z-index:2;box-sizing:border-box;border-radius:12px;background:rgba(0,0,0,.45);color:#f5f5f5;font-family:system-ui,sans-serif;cursor:pointer;touch-action:none;user-select:none;outline:none}
+  #growthBar:focus-visible{box-shadow:0 0 0 1px #f3b4c3}
+  #growthBar[aria-disabled="true"]{cursor:default;opacity:.4}
+  #growthBar.dragging{cursor:ew-resize}
+  #growthBar .gb-name{position:absolute;left:12px;top:6px;line-height:18px;font-size:12px;opacity:.8}
+  #growthBar .gb-time{position:absolute;right:4px;width:64px;top:6px;line-height:18px;font-size:12px;opacity:.7;font-variant-numeric:tabular-nums;white-space:nowrap}
+  #growthBar .gb-track{position:absolute;left:56px;right:78px;top:15px;height:0}
+  #growthBar .gb-rest{position:absolute;left:0;right:0;top:-1px;height:2px;border-radius:1px;background:rgba(245,245,245,.22)}
+  #growthBar .gb-fill{position:absolute;left:0;top:-1.5px;height:3px;border-radius:2px;background:rgba(255,245,219,.85)}
+  #growthBar .gb-knob{position:absolute;top:-6.5px;width:13px;height:13px;margin-left:-6.5px;border-radius:50%;background:#f5f5f5;box-shadow:0 0 0 1.5px rgba(0,0,0,.55)}
+  #growthBar.dragging .gb-knob{transform:scale(1.15)}
+  #growthBar .gb-tick{position:absolute;top:-5px;width:1px;height:10px;margin-left:-.5px;background:rgba(245,245,245,.35)}
+  #growthBar .gb-tick.reached{background:rgba(245,245,245,.75)}
+  #growthBar .gb-stage{position:absolute;top:8px;font-size:11px;line-height:16px;white-space:nowrap;opacity:.45;transform:translateX(-50%)}
+  #growthBar .gb-stage.reached{opacity:.85}
+  @media(max-width:600px){#growthBar{bottom:14px;width:calc(100vw - 32px)}}
+  /* The conditions (ui/conditions_panel.py): bottom left, or above the growth slider when they don't fit side by side */
+  #weatherList{position:fixed;z-index:4;width:150px;box-sizing:border-box;padding:5px;border:1px solid rgba(255,255,255,.2);border-radius:12px;background:rgba(12,13,17,.96);box-shadow:0 12px 35px rgba(0,0,0,.55);font:14px system-ui,sans-serif;color:#fff;outline:none}
+  #weatherList[hidden]{display:none}
+  #soilList{position:fixed;z-index:4;width:200px;box-sizing:border-box;padding:5px;border:1px solid rgba(255,255,255,.2);border-radius:12px;background:rgba(12,13,17,.96);box-shadow:0 12px 35px rgba(0,0,0,.55);font:14px system-ui,sans-serif;color:#fff;outline:none}
+  #soilList[hidden]{display:none}
+  #timeList{position:fixed;z-index:4;width:130px;box-sizing:border-box;padding:5px;border:1px solid rgba(255,255,255,.2);border-radius:12px;background:rgba(12,13,17,.96);box-shadow:0 12px 35px rgba(0,0,0,.55);font:14px system-ui,sans-serif;color:#fff;outline:none}
+  #timeList[hidden]{display:none}
+  #lightList{position:fixed;z-index:4;width:176px;box-sizing:border-box;padding:5px;border:1px solid rgba(255,255,255,.2);border-radius:12px;background:rgba(12,13,17,.96);box-shadow:0 12px 35px rgba(0,0,0,.55);font:14px system-ui,sans-serif;color:#fff;outline:none}
+  #lightList[hidden]{display:none}
+  .light-head{padding:6px 12px 2px;font-size:11px;color:rgba(255,255,255,.55)}
+  .light-option{padding:8px 12px;border-radius:7px;cursor:pointer;white-space:nowrap}
+  .light-option::before{display:inline-block;width:18px}
+  .light-option[role="menuitemradio"]::before{content:""}
+  .light-option[role="menuitemradio"][aria-checked="true"]::before{content:"\2713"}
+  .light-option[role="menuitemcheckbox"]::before{content:"\2610"}
+  .light-option[role="menuitemcheckbox"][aria-checked="true"]::before{content:"\2611"}
+  .light-option:hover,.light-option.active{background:rgba(255,255,255,.12)}
+  .weather-option{padding:8px 12px;border-radius:7px;cursor:pointer;white-space:nowrap}
+  .weather-option::before{content:"";display:inline-block;width:18px}
+  .weather-option[aria-selected="true"]::before{content:"\2713"}
+  .weather-option:hover,.weather-option.active{background:rgba(255,255,255,.12)}
+  #conditionsPanel{position:fixed;left:28px;bottom:20px;width:min(330px,calc(100vw - 56px));z-index:2;box-sizing:border-box;padding:6px 12px 8px;border-radius:12px;background:rgba(0,0,0,.45);color:#f5f5f5;font:12px system-ui,sans-serif;user-select:none}
+  #conditionsPanel.stacked{bottom:74px}
+  #condStatus{line-height:20px;color:#9fd89f;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #condStatus.troubled{color:#f3b4c3}
+  .cond-row{display:flex;align-items:center;gap:8px;height:22px}
+  .cond-row span{width:80px;flex:none;opacity:.8}
+  .cond-row output{width:44px;flex:none;opacity:.7;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .cond-row input{flex:1;min-width:0;margin:0;height:14px;-webkit-appearance:none;appearance:none;background:transparent;cursor:pointer}
+  .cond-row input::-webkit-slider-runnable-track{height:5px;border-radius:3px;background:var(--track)}
+  .cond-row input::-moz-range-track{height:5px;border-radius:3px;background:var(--track)}
+  .cond-row input::-webkit-slider-thumb{-webkit-appearance:none;width:12px;height:12px;margin-top:-3.5px;border-radius:50%;background:#f5f5f5;box-shadow:0 0 0 1.5px rgba(0,0,0,.55)}
+  .cond-row input::-moz-range-thumb{width:12px;height:12px;border:0;border-radius:50%;background:#f5f5f5;box-shadow:0 0 0 1.5px rgba(0,0,0,.55)}
+  .cond-row input:focus-visible{outline:1px solid #f3b4c3;outline-offset:2px}
+  @media(max-width:600px){#conditionsPanel{left:16px;width:calc(100vw - 32px)}#conditionsPanel.stacked{bottom:68px}}
+  /* Flower Sim (ui/sim_panel.py): bottom left, in place of the conditions; what would set the plant or its weather is hidden */
+  body.sim #randomFlower,body.sim #refreshFlower,body.sim #growthToggle,body.sim #speedToggle,body.sim #weatherToggle,body.sim #soilToggle,body.sim #flowerChooser,body.sim #growthBar,body.sim #conditionsPanel,body.sim #weatherList,body.sim #soilList{display:none!important}
+  body:not(.sim) #simPanel,body:not(.sim) #simBar,body:not(.sim) #simHint,body:not(.sim) #simModes,body:not(.sim) #simPop,body:not(.sim) #simCard{display:none!important}
+  /* the dock along the bottom (the mode, seed and goal are its top row), the mode list, the hint above the dock, the reading pop-up */
+  #simPanel,#simModes,#simPop{position:fixed;z-index:2;box-sizing:border-box;border:1px solid rgba(255,255,255,.18);border-radius:14px;background:rgba(0,0,0,.6);color:#f5f5f5;font:13px system-ui,sans-serif;user-select:none}
+  #simPanel{left:50%;bottom:20px;transform:translateX(-50%);width:min(1180px,calc(100vw - 56px));padding:10px 14px;display:grid;grid-template-columns:250px minmax(0,1fr) 190px;gap:8px 18px;align-items:center}
+  #simBar{grid-column:1/-1;grid-row:1;display:flex;align-items:center;gap:10px;min-width:0;padding-bottom:8px;border-bottom:1px solid rgba(255,255,255,.12)}
+  #simBar>.small{flex:1;min-width:0}
+  #simModes{z-index:4;width:260px;padding:6px;background:rgba(0,0,0,.82);border-radius:10px}
+  #simModes[hidden],#simPop[hidden],#simHint[hidden]{display:none}
+  #simModes button{display:block;width:100%;text-align:left;border:0;border-radius:8px;background:transparent;padding:7px 10px;line-height:1.35}
+  #simModes button:hover{background:rgba(255,255,255,.1)}
+  #simModes button small{display:block;color:rgba(255,255,255,.62);font-size:12px}
+  #simModes button[aria-pressed="true"]{background:rgba(243,180,195,.2)}
+  #simPop{z-index:4;width:200px;padding:8px 10px 10px;background:rgba(0,0,0,.82);border-radius:10px;pointer-events:none}
+  #simPop .sim-bar{margin-top:7px}
+  #simCard{position:fixed;z-index:4;box-sizing:border-box;width:270px;max-width:calc(100vw - 8px);padding:9px 12px 10px;border:1px solid rgba(255,255,255,.22);border-radius:10px;background:rgba(14,14,18,.97);color:#f5f5f5;font:13px system-ui,sans-serif;line-height:1.4;pointer-events:none;user-select:none}
+  #simCard[hidden]{display:none}
+  #simCard p{margin:0}
+  #simCard .t{font-size:14px;font-weight:600;margin-bottom:4px}
+  #simCard .s,#simCard .g{font-weight:600;margin-top:4px}
+  #simCard .g{color:#ffe08a}
+  .sim-ui button.round{-webkit-touch-callout:none;touch-action:manipulation}
+  .sim-ui .dim{color:rgba(255,255,255,.62)}
+  .sim-ui .small{color:rgba(255,255,255,.62);font-size:12px}
+  .sim-ui p{margin:0;line-height:1.35}
+  .sim-ui button{padding:6px 10px;border:1px solid rgba(255,255,255,.3);border-radius:10px;background:rgba(255,255,255,.04);color:#fff;font:13px system-ui,sans-serif;cursor:pointer}
+  .sim-ui button:hover{background:rgba(255,255,255,.14)}
+  .sim-ui button:focus-visible{outline:2px solid #f3b4c3;outline-offset:2px}
+  .sim-ui button[aria-pressed="true"]{background:rgba(243,180,195,.28);border-color:#f3b4c3}
+  .sim-ui button.empty{color:rgba(255,255,255,.45);border-color:rgba(255,255,255,.14)}
+  .sim-ui button.on{border-color:#9fd89f;background:rgba(159,216,159,.16)}
+  .sim-ui button.hint{border:2px solid #ffe08a;background:rgba(255,224,138,.24)}
+  .sim-row{display:flex;align-items:center;gap:8px}
+  .sim-row>.grow{flex:1;min-width:0}
+  #simHint{position:fixed;left:50%;transform:translateX(-50%);z-index:2;box-sizing:border-box;width:max-content;max-width:min(600px,calc(100vw - 32px));margin:0;padding:7px 11px;text-align:center;line-height:1.35;color:#fff3c4;background:rgba(30,26,14,.86);border:1px solid rgba(255,224,138,.5);border-radius:10px;font:13px system-ui,sans-serif}
+  #simHelp{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(400px,calc(100vw - 32px));max-height:calc(100vh - 32px);overflow:auto;z-index:5;box-sizing:border-box;padding:14px 18px;border:1px solid rgba(255,255,255,.16);border-radius:12px;background:rgba(0,0,0,.78);color:#f5f5f5;font:13px system-ui,sans-serif}
+  #simHelp[hidden],body:not(.sim) #simHelp{display:none}
+  #simHelp h2{margin:0 0 8px;font-size:16px;font-weight:600}
+  #simHelp ul{margin:0;padding-left:18px}
+  #simHelp li{margin:7px 0;line-height:1.4}
+  #simHelp .sim-row{justify-content:flex-end;margin-top:10px}
+  #simHelp .sim-row>button{flex:0 0 auto}
+  #simHelp button{padding:5px 12px;border:1px solid #f3b4c3;border-radius:12px;background:rgba(0,0,0,.45);color:#fff;font:12px system-ui,sans-serif;cursor:pointer}
+  #simHelp button:focus-visible{outline:2px solid #f3b4c3;outline-offset:2px}
+  .dock-left{grid-column:1;grid-row:2;display:flex;flex-direction:column;gap:4px;min-width:0}
+  .dock-mid,.dock-over{grid-column:2;grid-row:2;display:flex;flex-direction:column;align-items:center;gap:6px;min-width:0;text-align:center}
+  .dock-mid[hidden],.dock-over[hidden],.sim-ui [hidden]{display:none}
+  .dock-right{grid-column:3;grid-row:2;display:grid;grid-template-columns:1fr 1fr;gap:5px}
+  #simState{font-size:19px;font-weight:600}
+  #simTimer{font-variant-numeric:tabular-nums}
+  .sim-bar-row{display:grid;grid-template-columns:50px minmax(0,1fr) 84px;align-items:center;gap:8px;height:20px}
+  .sim-bar-row>span{color:rgba(255,255,255,.62);font-size:12px}
+  .sim-bar-row>output{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .sim-bar{position:relative;min-width:0;height:7px;border-radius:4px;background:rgba(255,255,255,.16)}
+  .sim-bar i{position:absolute;top:0;height:7px;border-radius:4px}
+  .sim-bar i.band{background:rgba(120,205,130,.6)}
+  .sim-bar i.fill{left:0}
+  .sim-bar i.knob{top:-2.5px;width:12px;height:12px;margin-left:-6px;border-radius:50%;background:#fff}
+  .sim-readings{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:4px 10px}
+  .sim-reading{padding:3px 7px;border-radius:8px;cursor:default;font-variant-numeric:tabular-nums}
+  .sim-reading:hover,.sim-reading:focus-visible{background:rgba(255,255,255,.12);outline:none}
+  .sim-reading.out .v{color:#f3b4c3}
+  .sim-ico{font-family:'Segoe UI Emoji','Apple Color Emoji','Noto Color Emoji',sans-serif}
+  .sim-actions{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
+  .sim-ui button.round{width:58px;height:58px;padding:0;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;font-size:12px}
+  .sim-ui button.round .sim-ico{font-size:19px;line-height:1.15}
+  .sim-ui button.round.empty .n{color:rgba(255,255,255,.45)}
+  #simResult{font-size:21px;font-weight:600}
+  /* a narrow dock stacks into rows, Health only, the controls in two rows (ui/sim_panel.py COMPACT_BELOW) */
+  @media(max-width:956px){#simPanel{grid-template-columns:minmax(0,1fr);gap:8px}.dock-left{grid-row:2}.dock-mid,.dock-over{grid-column:1;grid-row:3}.dock-right{grid-column:1;grid-row:4;grid-template-columns:repeat(4,1fr)}.sim-bar-row.more{display:none}}
+  @media(max-width:600px){#simPanel{bottom:14px;width:calc(100vw - 32px);padding:9px 10px}#simBar{flex-wrap:wrap;gap:4px 10px}#simBar>.small{flex-basis:100%}.sim-ui button.round{width:48px;height:48px}.sim-ui button.round .sim-ico{font-size:17px}.sim-actions{gap:5px}.dock-right button{padding:6px 4px;font-size:12px}}
+  /* Part labels (render/labels.py; drawn over the flowers, under the menu) */
+  #partLabels{position:fixed;inset:0;z-index:1;pointer-events:none;font-family:system-ui,sans-serif}
+  #labelArrows{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+  #labelArrows path{fill:none;stroke:#fff;stroke-width:1.2;stroke-linecap:round;stroke-linejoin:round}
+  #labelArrows path.glow{stroke:rgb(255,250,240);stroke-width:3.5;opacity:.14}
+  /* a soft white halo; stronger on the label under the pointer or whose card is open (render/label_view.py) */
+  .part-label{position:absolute;left:0;top:0;box-sizing:border-box;padding:5px 11px;border:1px solid rgba(255,255,255,.32);border-radius:0;background:rgba(0,0,0,.6);color:#fff;font:13px/1.25 system-ui,sans-serif;text-shadow:0 0 3px rgba(0,0,0,.95),0 0 6px rgba(0,0,0,.7);white-space:nowrap;cursor:pointer;pointer-events:auto;visibility:hidden;will-change:transform,opacity;box-shadow:0 0 0 1px rgba(255,250,240,.10),0 0 8px 1px rgba(255,250,240,.22),0 0 16px 3px rgba(255,250,240,.08);transition:box-shadow .15s,background-color .15s,border-color .15s}
+  .part-label:hover,.part-label.hot{background:rgba(41,41,46,.78);border-color:rgba(255,255,255,.75);box-shadow:0 0 0 1px rgba(255,250,240,.18),0 0 10px 2px rgba(255,250,240,.40),0 0 22px 5px rgba(255,250,240,.14)}
+  .part-label:focus-visible{outline:2px solid #f3b4c3;outline-offset:3px}
+  .part-label.symptom{color:#f3b4c3}  /* showing a symptom (geometry/symptoms.py) */
+  #partCard{position:absolute;left:0;top:0;box-sizing:border-box;width:300px;padding:14px;border:1px solid rgba(255,255,255,.22);border-radius:0;background:rgba(12,13,17,.95);color:#fff;pointer-events:auto;box-shadow:0 12px 35px rgba(0,0,0,.55)}
+  #partCard[hidden]{display:none}
+  #partCard h2{margin:0 26px 8px 0;font-size:16px;font-weight:600}
+  #partCard p{margin:0;font-size:13px;line-height:1.45;color:rgba(255,255,255,.86)}
+  #partCard p.note{margin-top:10px;font-size:12px;font-style:italic;color:#f3b4c3}
+  #partCard p.note:empty{display:none}
+  #partCardClose{position:absolute;top:8px;right:8px;width:28px;height:28px;padding:0;border:0;border-radius:0;background:transparent;color:rgba(255,255,255,.8);font:20px/1 system-ui,sans-serif;cursor:pointer}
+  #partCardClose:hover{background:rgba(255,255,255,.12)}
+  #partCardClose:focus-visible{outline:2px solid #f3b4c3}
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div id="partLabels" aria-label="Names of the flower's parts">
+  <svg id="labelArrows" aria-hidden="true"></svg>
+  <div id="labelButtons"></div>
+  <div id="partCard" role="dialog" aria-labelledby="partCardTitle" hidden>
+    <button id="partCardClose" type="button" aria-label="Close">&times;</button>
+    <h2 id="partCardTitle"></h2><p id="partCardText"></p><p id="partCardNote" class="note"></p>
+  </div>
+</div>
+<main id="flowerMenu" aria-label="Procedural flower gallery">
+  <header id="menuHeader"><strong>Flower Garden</strong><div id="headerActions">
+    <button id="simToggle" type="button" title="Flower Sim: keep a plant alive and growing with a few actions (S)">Flower Sim</button>
+    <button id="randomFlower" type="button" aria-label="Choose a random flower" title="Choose a random flower">Random</button>
+    <button id="refreshFlower" type="button" aria-label="Generate another version of the current flower" title="Generate another version of this flower">Refresh</button>
+    <button id="growthToggle" type="button" aria-pressed="true" title="Show new flowers whole, blown in by the wind">Growth: On</button>
+    <button id="speedToggle" type="button" aria-label="Growth speed. Currently 1 times" title="Grow twice as fast">1×</button>
+    <button id="labelsToggle" type="button" aria-pressed="false" title="Show the names of the flower's parts">Labels: Off</button>
+    <button id="weatherToggle" type="button" aria-label="Weather. Currently clear" aria-haspopup="listbox" aria-expanded="false" aria-controls="weatherList" title="Choose the weather in the box (W: the next one)">Weather: Clear</button>
+    <button id="soilToggle" type="button" aria-label="Soil. Currently best for each flower" aria-haspopup="listbox" aria-expanded="false" aria-controls="soilList" title="Choose the soil the flowers grow in">Soil: Best</button>
+    <button id="timeToggle" type="button" aria-label="Time of day. Currently day" aria-haspopup="listbox" aria-expanded="false" aria-controls="timeList" title="Choose the time of day (T: the next one)">Time: Day</button>
+    <button id="lightToggle" type="button" aria-label="Light. Currently normal" aria-haspopup="menu" aria-expanded="false" aria-controls="lightList" title="Choose the lights in the box (I)">Light: Normal</button>
+    <button id="viewMode" type="button" aria-label="Change interaction mode. Current mode: Follow cursor">Mode: Follow cursor</button>
+  </div></header>
+  <section id="flowerInfo" aria-live="polite">
+    <div id="flowerTitleRow">
+      <span id="flowerStatus" role="status" aria-live="polite" aria-atomic="true">
+        <span id="loaderAnnouncement" class="visually-hidden"></span>
+        <span id="flowerLoader" class="lattice-loader" data-status="working" hidden aria-hidden="true">
+          <span class="ll-visual">
+            <span class="ll-run">
+              <span class="ll-cell" style="--ll-delay:0ms"></span><span class="ll-cell" style="--ll-delay:108ms"></span><span class="ll-cell" style="--ll-delay:216ms"></span>
+              <span class="ll-cell" style="--ll-delay:756ms"></span><span class="ll-cell ll-hole"></span><span class="ll-cell" style="--ll-delay:324ms"></span>
+              <span class="ll-cell" style="--ll-delay:648ms"></span><span class="ll-cell" style="--ll-delay:540ms"></span><span class="ll-cell" style="--ll-delay:432ms"></span>
+            </span>
+            <span class="ll-mark">
+              <span class="ll-cell" data-error></span><span class="ll-cell"></span><span class="ll-cell" data-done data-error></span>
+              <span class="ll-cell" data-done></span><span class="ll-cell" data-error></span><span class="ll-cell" data-done></span>
+              <span class="ll-cell" data-error></span><span class="ll-cell" data-done></span><span class="ll-cell" data-error></span>
+            </span>
+          </span>
+          <span id="flowerLoaderLabel">Fading</span>
+          <span id="flowerLoaderTimer" class="ll-loader-timer">0.0s</span>
+        </span>
+      </span>
+      <h1 id="flowerName">Lily</h1>
+    </div>
+    <p id="flowerDescription">A star-shaped bloom with long, curling petals.</p>
+    <p id="flowerSoil">Grows best in woodland soil</p>
+  </section>
+  <div id="flowerChooser">
+    <label class="visually-hidden" for="flowerSearch">Search flowers</label>
+    <input id="flowerSearch" type="search" placeholder="Type to search flowers..." autocomplete="off"
+      role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="flowerSuggestions">
+    <div id="flowerSuggestions" role="listbox" aria-label="Matching flowers"></div>
+  </div>
+</main>
+<div id="growthBar" role="slider" tabindex="0" aria-label="Growth" aria-valuemin="0" aria-valuemax="1" aria-valuenow="0"
+  aria-disabled="true" title="Growth (turn Growth on to use it)">
+  <span class="gb-name">Growth</span>
+  <div class="gb-track"><div class="gb-rest"></div><div class="gb-fill"></div><div class="gb-ticks"></div><div class="gb-knob"></div></div>
+  <span class="gb-time">0.0 / 0.0 s</span>
+</div>
+<div id="weatherList" role="listbox" aria-label="Weather" tabindex="-1" hidden></div>
+<div id="soilList" role="listbox" aria-label="Soil" tabindex="-1" hidden></div>
+<div id="timeList" role="listbox" aria-label="Time of day" tabindex="-1" hidden></div>
+<div id="lightList" role="menu" aria-label="Light" tabindex="-1" hidden></div>
+<section id="conditionsPanel" aria-label="Conditions">
+  <div id="condStatus" role="status" aria-live="polite">Soil: moist · 18 °C · Happy</div>
+  <label class="cond-row"><span>Water</span><input id="waterSlider" type="range" min="0" max="100" step="1" value="50"><output id="waterValue">50 %</output></label>
+  <label class="cond-row"><span>Temperature</span><input id="tempSlider" type="range" min="-10" max="40" step="1" value="18"><output id="tempValue">18 °C</output></label>
+  <label class="cond-row" title="The soil's food: it drifts toward the soil's own level and rain washes it out. Green: what suits this flower"><span>Food</span><input id="foodSlider" type="range" min="0" max="100" step="1" value="50"><output id="foodValue">50</output></label>
+  <label class="cond-row" title="The wind: it follows the weather until you move it, and stays there until you choose another weather"><span>Wind</span><input id="windSlider" type="range" min="0" max="100" step="1" value="0"><output id="windValue">0 %</output></label>
+</section>
+<div id="simModes" class="sim-ui" role="group" aria-label="Mode" hidden></div>
+<p id="simHint" role="status" hidden></p>
+<section id="simPanel" class="sim-ui" aria-label="Flower Sim"></section>
+<div id="simPop" class="sim-ui" aria-hidden="true" hidden></div>
+<div id="simCard" aria-hidden="true" hidden><p class="t"></p><p class="b"></p><p class="s"></p><p class="g">Suggested now</p></div>
+<section id="simHelp" role="dialog" aria-labelledby="simHelpTitle" hidden></section>
+<script type="text/plain" id="pythonWorker">
+// The Web Worker (classic or module, see createSceneWorker): loads Pyodide (Python + NumPy, from the
+// jsDelivr CDN), writes the Python files into its file system and builds
+// bouquets with them.
+const ROOT = '/home/pyodide/flowers';
+const PURGE = `
+import sys, importlib
+for name in list(sys.modules):
+    if name in ('catalog', 'web_entry') or name.split('.')[0] in ('geometry', 'render'):
+        del sys.modules[name]
+importlib.invalidate_caches()
+`;
+let pyodide = null, api = null, problem = null, written = new Set();
+let queue = Promise.resolve();
+self.onmessage = event => {
+  queue = queue.then(() => handle(event.data)).catch(error => {
+    self.postMessage({ kind: 'fatal', error: String(error && error.message || error) });
+  });
+};
+
+function lastLine(error) {
+  const lines = String(error && error.message || error).trim().split('\n');
+  return lines[lines.length - 1];
+}
+
+function writeFiles(files) {
+  for (const path of written) {
+    if (!(path in files)) { try { pyodide.FS.unlink(ROOT + '/' + path); } catch (e) { /* already gone */ } }
+  }
+  for (const [path, text] of Object.entries(files)) {
+    const full = ROOT + '/' + path;
+    pyodide.FS.mkdirTree(full.slice(0, full.lastIndexOf('/')));
+    pyodide.FS.writeFile(full, text);
+  }
+  written = new Set(Object.keys(files));
+}
+
+function loadCode() {  // (re)import the Python code; returns the page's info message
+  if (api) { api.destroy(); api = null; }
+  pyodide.runPython(PURGE);
+  try {
+    api = pyodide.pyimport('web_entry');
+    problem = null;
+    return { kind: 'info', info: JSON.parse(api.info()) };
+  } catch (error) {
+    problem = lastLine(error);
+    return { kind: 'info', error: problem };
+  }
+}
+
+function take(proxy, type = 'f32') {  // copy a NumPy array (float32, or 'u8' for bytes) out of Python
+  const buffer = proxy.getBuffer(type);
+  const copy = buffer.data.slice();
+  buffer.release();
+  proxy.destroy();
+  return copy;
+}
+
+async function handle(message) {
+  if (message.kind === 'init') {
+    try {
+      if (!MODULE_WORKER) {
+        // Chrome won't importScripts() from the web into a Blob worker of a
+        // page opened as a file; Pyodide then loads its parts with import().
+        self.importScripts = () => { throw new TypeError('importScripts is blocked here'); };
+      }
+      const { loadPyodide } = await import(PYODIDE_URL + 'pyodide.mjs');
+      pyodide = await loadPyodide({ indexURL: PYODIDE_URL });
+      await pyodide.loadPackage('numpy');
+      pyodide.runPython(`import sys\nsys.dont_write_bytecode = True\nsys.path.insert(0, '${ROOT}')`);
+    } catch (error) {
+      problem = 'Python did not load: is the computer online? (' + lastLine(error) + ')';
+      self.postMessage({ kind: 'info', error: problem });
+      pyodide = null;
+      return;
+    }
+    writeFiles(message.files);
+    self.postMessage(loadCode());
+  } else if (message.kind === 'build') {
+    if (!pyodide || !api) { self.postMessage({ kind: 'scene', id: message.id, error: problem || 'Python is not ready' }); return; }
+    const started = performance.now();
+    const error = api.build(message.flowerType, message.seed, message.soil || false);  // a kind (the Soil list's) or false
+    if (error) { self.postMessage({ kind: 'scene', id: message.id, error }); return; }
+    const pts = take(api.result_points), hair = take(api.result_hairs), roots = take(api.result_roots);
+    const earth = message.soil ? take(api.result_soil_texture, 'u8') : null;  // its soil's picture, if the page hasn't got it
+    const { labels, growth, soil, pieces, soilLabels } = JSON.parse(String(api.result_labels || '{}'));
+    self.postMessage({ kind: 'scene', id: message.id, flowerType: message.flowerType, seed: message.seed, pts, hair, roots, labels, growth, pieces,
+                       soil, soilLabels, earth, earthKind: message.soil || null, seconds: (performance.now() - started) / 1000 },
+                     [pts.buffer, hair.buffer, roots.buffer, ...(earth ? [earth.buffer] : [])]);
+  } else if (message.kind === 'soil') {   // a soil's picture, built while the page is idle
+    const error = !pyodide || !api ? (problem || 'Python is not ready') : api.soil_picture(message.soil);
+    if (error) { self.postMessage({ kind: 'soil', soil: message.soil, error }); return; }
+    const earth = take(api.result_soil_texture, 'u8');
+    self.postMessage({ kind: 'soil', soil: message.soil, earth }, [earth.buffer]);
+  } else if (message.kind === 'frame') {
+    if (!pyodide || !api) { self.postMessage({ kind: 'frame', id: message.id, error: problem || 'Python is not ready' }); return; }
+    const result = JSON.parse(api.frame(message.soil || 'loam'));
+    if (result.error) { self.postMessage({ kind: 'frame', id: message.id, error: result.error }); return; }
+    const pts = take(api.result_frame), soil = take(api.result_soil), earth = take(api.result_soil_texture, 'u8');
+    const weather = take(api.result_weather);  // the weather's particles (web_entry.py weather_particles)
+    self.postMessage(Object.assign(result, { kind: 'frame', id: message.id, pts, soil, earth, weather }),
+                     [pts.buffer, soil.buffer, earth.buffer, weather.buffer]);
+  }
+}
+</script>
+<script>
+// Flower Garden: the flowers are built by the Python code in flowers_py,
+// run in the browser by Pyodide inside a Web Worker. This page is made by
+// flowers_py/build_web.py from flowers_py/web/template.html (edit that one).
+
+const TAU = Math.PI * 2;
+const clamp = (x, a = 0, b = 1) => x < a ? a : x > b ? b : x;
+const cv = document.getElementById('gl');
+const gl = cv.getContext('webgl', { antialias: true, alpha: false, preserveDrawingBuffer: true });
+
+const PYODIDE_URL = 'https://cdn.jsdelivr.net/pyodide/v314.0.8/full/';
+const BUILT_AT = /*@BUILT@*/0;
+const SOURCES = /*@SOURCES@*/{};   // path in Pyodide -> Python source
+let FLOWERS = /*@CATALOG@*/[];   // catalog.FLOWERS
+let WIND = /*@WIND@*/{};         // render/wind.py: GLSL_WIND and the timing
+const SOIL_INFO = /*@SOILS@*/{};  // catalog.py SOILS (which flowers grow in which soil, and why), SOIL_NOTES; the fade (s)
+const SOIL_OF = {};
+for (const [key, soil] of Object.entries(SOIL_INFO.soils)) for (const type of soil.flowers) SOIL_OF[type] = key;
+const soilOf = type => SOIL_OF[type] || 'loam';
+const lowerSoil = k => { const n = SOIL_INFO.soils[k].name; return n[0].toLowerCase() + n.slice(1); };
+// The Soil list (ui/window.py choose_soil): 'best' (each flower in its own) or every flower in one kind; Flower Sim keeps the best.
+let soilChoice = 'best';
+const soilNow = type => soilChoice === 'best' || play === 'sim' ? soilOf(type) : soilChoice;
+const soilLine = type => 'Grows best in ' + lowerSoil(soilOf(type)) + (soilNow(type) !== soilOf(type) ? ' · now in ' + lowerSoil(soilNow(type)) : '');
+const STATE_KEY = 'flower-garden-state';
+const session = (() => { try { return window.sessionStorage; } catch (e) { return null; } })();  // none in some previews
+const savedState = (() => { try { return JSON.parse(session.getItem(STATE_KEY)); } catch (e) { return null; } })();
+let flowerType = savedState && FLOWERS.some(f => f.type === savedState.flower) ? savedState.flower : 'lily';
+let seed = null, pendingSeed = null;
+let growthOn = !(savedState && savedState.growth === false);  // whole-plant growth (the Growth button)
+const GROW_SPEEDS = [1, 2], GROW_GLOW = 0.35;  // render/viewer.py, render/motion.py
+let growSpeed = savedState && GROW_SPEEDS.includes(savedState.speed) ? savedState.speed : 1;  // the Speed button
+// The box on screen (geometry/frames.py; the only one): {b (its lines' buffer), n (vertices), soil ({b, n}: the soil
+// block's triangles, geometry/soil.py), earth (its picture, a texture), distance (the camera's),
+// rest ([yaw, pitch] Follow cursor turns around), fit: [shift, half_h, half_w]} (render/fit.py).
+let frame = null;
+
+// Buds swelling and opening, leaves unrolling (render/motion.py GLSL_OPEN, open_up): the function and its
+// numbers. Each point's piece (a head or leaf) is in its code; the pieces' pivots and axes are uniforms.
+const OPEN = /*@OPEN@*/{};
+// The weather (geometry/weather.py, render/weather.py): the particles' GLSL, the wind's lean (render/motion.py
+// GLSL_GUST), the soil's wetness and snow (GLSL_SOIL_WEATHER), and the numbers of each kind.
+const WEATHER = /*@WEATHER@*/{};
+// The conditions and how the plant shows them (geometry/conditions.py, render/motion.py GLSL_SYMPTOM).
+const COND = /*@CONDITIONS@*/{};
+// Flower Sim's stake (geometry/stake.py build_stake): triangles, x y z r g b a corner.
+const STAKE = /*@STAKE@*/[];
+let stakeBuffer = null;
+const mulchLook = (left, total) => left <= 0 ? 0 : Math.min(1, left / 3) * Math.min(1, (total - left) / 0.8 + 0.05);  // geometry/stake.py mulch_look
+// Flower Sim (geometry/sim.py sim_data): its numbers; and its model (web/sim.js), the same as the desktop's.
+const SIM_DATA = /*@SIM@*/{};
+/*@SIM_JS@*/
+const SIM = makeSimModel(SIM_DATA);
+let play = 'garden', simMode = 'growth', gardenWeather = 'clear';   // Garden or Flower Sim; the sim's mode; the Garden's weather meanwhile
+const NO_PIECES = { piv: new Float32Array(3 * OPEN.maxPieces), ax: new Float32Array(3 * OPEN.maxPieces) };
+const VS_HEAD = `
+attribute vec3 aPos, aCol, aVec; attribute vec2 aSF;
+uniform mat3 uR; uniform float uT, uF, uAsp, uPs, uAlpha, uBias, uHair, uPhase, uFade, uEdge, uShift, uFrame, uDist, uRoot, uGrow, uGrowGlow, uHi, uHiAmt, uOutline, uGust, uLamp, uFill, uBounce;
+uniform vec4 uStress;
+uniform float uSway;   // 0: it stands still (Flower Sim's staked plant)
+uniform vec4 uStress2;   // hungry, overfed, wind-battered (render/motion.py GLSL_SYMPTOM)
+uniform vec3 uVital;   // Flower Sim's look: decline, rest, poor bloom (render/motion.py GLSL_SYMPTOM)
+uniform vec3 uPiv[${OPEN.maxPieces}], uAx[${OPEN.maxPieces}], uLight;
+varying vec4 vC; varying vec2 vUV; varying vec2 vHi; varying float vDepth; varying vec3 vPos;
+vec3 flow(vec3 p, float t){
+  return vec3(
+    sin(p.y*1.9 + t*0.55) + 0.6*sin(p.z*3.1 + p.x*1.3 + t*0.37),
+    sin(p.x*2.2 + t*0.47 + 1.7) + 0.6*sin(p.z*2.7 - t*0.41 + p.y*0.9),
+    sin(p.x*2.9 + p.y*1.1 + t*0.43) + 0.6*sin(p.y*2.5 - t*0.52));
+}`;
+const HI_GLSL = /*@HIGHLIGHT@*/'';  // render/motion.py: HI_GAIN, HI_LIFT, HI_DIM, ROOTS_ID
+const SOIL_GLSL = /*@SOIL_GLSL@*/'';  // render/motion.py GLSL_SOIL: the soil's color, a layer lit up
+const VS_MAIN = `
+void main(){
+  // aSF.y = hair tip flag + 2 x part number + 32 x born (hundredths of a second) + PIECE_CODE x piece
+  // (web/web_entry.py pack)
+  float piece = floor((aSF.y + 0.5) / ${OPEN.pieceCode.toFixed(1)});
+  float bits = aSF.y - ${OPEN.pieceCode.toFixed(1)} * piece;
+  float code = floor(bits / 32.0 + 0.001);
+  float rest = bits - 32.0 * code;
+  float part = floor(rest * 0.5 + 0.01);
+  float s = aSF.x, tip = rest - 2.0 * part, born = code * 0.01;
+  vec3 p = aPos;
+  vUV = vec2(0.0); vHi = vec2(0.0); vDepth = 0.0; vPos = p;  // (the soil's lamp pool goes by its place)
+  if (uFrame > 1.5) {  // the soil block (geometry/soil.py): still, its depth squeezed to the back (render/motion.py SOIL_IMPL)
+    vec3 gq = uR * p;
+    float gw = uDist - gq.z;
+    float gz = SOIL_FAR + SOIL_SPAN * 0.5 * (-gq.z*0.15 - 1.0);
+    gl_Position = vec4(gq.x*uF/uAsp, (gq.y + uShift)*uF, gz * gw, gw);
+    vUV = aVec.xy;
+    vHi = vec2(uHi, uHiAmt);  // its layers light up and dim in the fragment shader (soilColor)
+    vDepth = aVec.z;          // how deep (geometry/soil.py soil_depths): the weather on it (soilWeather)
+    vC = vec4(aCol * uLight, 1.0);
+    return;
+  }
+  if (uFrame > 0.5) {  // the box's lines, and the stake (1.25, in the weather's light): they only turn; dim while a part is lit up
+    vec3 fq = uR * p;
+    float fw = uDist - fq.z;
+    gl_Position = vec4(fq.x*uF/uAsp, (fq.y + uShift)*uF, -fq.z*0.15*fw, fw);
+    vC = vec4(aCol * (uFrame > 1.1 ? vec3(dot(uLight, vec3(1.0 / 3.0))) : vec3(1.0)) * (1.0 - HI_DIM * uHiAmt * step(0.5, uHi)), 1.0);
+    return;
+  }
+  float shown = 1.0, glow = 0.0, spread = 1.0;
+  vec3 piv = vec3(0.0), ax = vec3(0.0);
+  if (piece > 0.5) {  // a head or leaf: as far open as it has grown (render/motion.py GLSL_OPEN)
+    int k = int(piece - 0.5);
+    piv = uPiv[k]; ax = uAx[k];
+    vec4 opened = openUp(p, piv, ax, born, uGrow);
+    p = opened.xyz; spread = opened.w;
+  }
+  // Stressed (render/motion.py GLSL_SYMPTOM): its colors, and it wilts.
+  float sDark, sSpark;
+  vec4 sAmt = symptomAmounts(p, uRoot > 0.5 ? ROOTS_ID : part, s, piv, ax, uStress, uStress2, uVital, uT, sDark, sSpark);
+  if (uRoot < 0.5 && (uStress != vec4(0.0) || uStress2 != vec4(0.0) || uVital != vec3(0.0))) p = droop(p, piv, ax, uStress, uStress2, uVital);
+  vec3 restP = p;  // where it stands before the sway (the wind's lean goes by it)
+  // Everything sways alike, roots too, so stem and roots move as one plant.
+  p += uSway * 0.045 * flow(p, uT);                           // slow breathing wobble
+  p += uSway * 0.012 * flow(p*3.7 + 4.0, uT*1.9);             // finer ripple over the surface
+  if (uRoot > 0.5) {  // roots: aVec.x is when each is born
+    part = ROOTS_ID;
+    born = aVec.x;
+  } else {
+    vec3 hv = aVec * uHair * (0.7 + 0.5*sin(uT*1.4 + s*40.0));
+    hv += length(aVec) * 0.4 * vec3(sin(uT*2.1 + s*61.0), cos(uT*1.7 + s*47.0), sin(uT*1.3 + s*29.0));
+    p += tip * spread * hv;
+  }
+  // Growing (render/motion.py GROW): shown once the growth clock passes its born time, glowing for a moment.
+  float age = uGrow - born;
+  shown = step(0.0, age);
+  glow = shown * (1.0 - smoothstep(0.0, uGrowGlow, age));  // GROW_GLOW s at any speed
+  p += uSway * 0.0035 * vec3(sin(uT*2.3 + s*90.0), cos(uT*2.9 + s*70.0), sin(uT*1.7 + s*50.0));  // grain shimmer
+  p += uSway * gustOffset(restP, uGust, uT);  // the weather's wind leans the plant (render/motion.py GLSL_GUST)
+  vec3 q = uR * p;
+  float visibility;
+  q += windOffset(q, s, uPhase, uFade, uT, uEdge, visibility);  // render/wind.py
+  float w = uDist - q.z;
+  // One part lit up (render/motion.py HI_FRAG): it brightens, keeping its hue; the rest dims;
+  // and it is drawn in front of everything (its depth squeezed into the nearest HI_DEPTH).
+  float lift = uHi > 0.5 ? (abs(part - uHi) < 0.5 ? uHiAmt : -uHiAmt) : 0.0;
+  float zc = (-q.z*0.15 - uBias)*w;
+  if (lift > 0.0) zc = -w + HI_DEPTH * (zc + w);
+  gl_Position = vec4(q.x*uF/uAsp, (q.y + uShift)*uF, zc, w);
+  gl_PointSize = uPs * uDist / w;
+  vec3 col = mix(lampLit(fillLit(symptomColor(aCol, sAmt, sDark, sSpark), uFill), restP, uLamp, uBounce) * uLight, vec3(1.0, 0.96, 0.86), 0.55*glow);  // in the weather's light
+  col = lift > 0.0 ? mix(col, min(col * HI_GAIN + HI_LIFT, vec3(1.0)), lift) : col * (1.0 + HI_DIM * lift);
+  if (uOutline > 0.5) {  // the roots' dark edge (render/motion.py ROOT_EDGE): bigger, just in front of the soil
+    gl_Position.z = ROOT_EDGE_Z * w;
+    gl_PointSize = max(gl_PointSize * EDGE_SCALE, gl_PointSize + EDGE_MIN);
+    col = EDGE_COLOR * (lift < 0.0 ? 1.0 + HI_DIM * lift : 1.0);
+  }
+  vC = vec4(col, uAlpha * (1.0 - 0.45*tip) * visibility * shown);
+}`;
+const FS = `
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+varying vec4 vC; varying vec2 vUV; varying vec2 vHi; varying float vDepth; varying vec3 vPos; uniform sampler2D uEarth, uEarthNew; uniform float uTex, uSoilMix, uWet, uSnow, uPuddle, uCrack, uLamp, uMulch;
+` + SOIL_GLSL + WEATHER.soil + WEATHER.lamp + `
+void main(){
+  if (vC.a < 0.01) discard;
+  if (uTex < 0.5) { gl_FragColor = vC; return; }
+  // The soil: its picture, or the old one fading into the new (render/motion.py SOIL_FRAG_IMPL).
+  vec4 earth = mix(texture2D(uEarth, vUV), texture2D(uEarthNew, vUV), uSoilMix);
+  vec3 weathered = soilWeather(soilColor(earth, vHi.x, vHi.y), vDepth, vUV, uWet, uSnow, uPuddle, uCrack, uMulch, vPos);  // wet, snowy, mulched
+  gl_FragColor = vec4(lampPool(weathered, vPos, vDepth < -0.5, uLamp) * vC.rgb, 1.0);  // the grow lamp's pool (render/motion.py GLSL_LAMP)
+}`;
+function sh(type, src) {
+  const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) { const log = gl.getShaderInfoLog(s); gl.deleteShader(s); throw new Error(log); }
+  return s;
+}
+function makeProgram(windGlsl) {
+  const prog = gl.createProgram();
+  gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS_HEAD + HI_GLSL + OPEN.glsl + WEATHER.gust + COND.symptomGlsl + WEATHER.lamp + windGlsl + VS_MAIN)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS));
+  gl.linkProgram(prog);
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
+  const loc = {}; for (const n of ['aPos', 'aCol', 'aVec', 'aSF']) loc[n] = gl.getAttribLocation(prog, n);
+  const U = {}; for (const n of ['uR', 'uT', 'uF', 'uAsp', 'uPs', 'uAlpha', 'uBias', 'uHair', 'uPhase', 'uFade', 'uEdge',
+                                 'uShift', 'uFrame', 'uDist', 'uRoot', 'uGrow', 'uGrowGlow', 'uHi', 'uHiAmt', 'uOutline',
+                                 'uTex', 'uEarth', 'uEarthNew', 'uSoilMix', 'uPiv', 'uAx', 'uGust', 'uLight', 'uWet',
+                                 'uSnow', 'uStress', 'uPuddle', 'uCrack', 'uLamp', 'uFill', 'uBounce', 'uVital', 'uStress2', 'uMulch', 'uSway']) U[n] = gl.getUniformLocation(prog, n);
+  return { prog, loc, U, glsl: windGlsl };
+}
+let P = makeProgram(WIND.glsl);
+
+// The weather's particles (render/weather.py): their own program. Each vertex: its place in the box as
+// fractions (3), color (RGBA), seed, part (web/web_entry.py weather_particles); weatherAt moves it.
+const VS_WEATHER = `
+attribute vec3 aUnit; attribute vec4 aColW; attribute vec2 aSP;
+uniform mat3 uR; uniform float uT, uF, uAsp, uShift, uDist, uPs, uGust, uDrift, uAmt, uKind, uGloom; uniform vec3 uLow, uSize, uLight, uSunAt;
+varying vec4 vC; varying float vSoft, vSun; varying vec3 vTint;
+` + WEATHER.glsl + WEATHER.sky + `
+void main(){
+  vSoft = weatherLook(uKind);  // 1: mist and clouds, round soft puffs; 2: the sun
+  vTint = weatherTint(uKind, uGloom, uLight);  // the clouds: gloomy, and in the light
+  vSun = sunNow(uAmt, uGust, uDrift);
+  vec4 placed = weatherAt(uKind > 7.5 ? uSunAt : aUnit, aSP.x, aSP.y, uKind, uT, uGust, uDrift, uLow, uSize);  // the sun where the time of day has it
+  vec3 q = uR * placed.xyz;
+  float w = uDist - q.z;
+  gl_Position = vec4(q.x*uF/uAsp, (q.y + uShift)*uF, -q.z*0.15*w, w);
+  gl_PointSize = uPs;
+  vC = vec4(aColW.rgb, aColW.a * placed.w * weatherShown(aSP.x, uAmt));
+}`;
+const FS_WEATHER = `precision mediump float;
+varying vec4 vC; varying float vSoft, vSun; varying vec3 vTint;
+` + WEATHER.sunFrag + `
+void main(){
+  if (vSoft > 1.5) {  // the sun: its disc, glow and rays
+    vec4 sun = sunLook(gl_PointCoord, vSun, vC.rgb);
+    if (vC.a * sun.a < 0.005) discard;
+    gl_FragColor = vec4(sun.rgb, vC.a * sun.a);
+    return;
+  }
+  float a = vC.a * (vSoft > 0.5 ? ${WEATHER.mistSoft} : 1.0);
+  if (a < 0.005) discard;
+  gl_FragColor = vec4(vC.rgb * vTint, a);
+}`;
+function makeWeatherProgram() {
+  const prog = gl.createProgram();
+  gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS_WEATHER)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS_WEATHER));
+  gl.linkProgram(prog);
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
+  const loc = {}; for (const n of ['aUnit', 'aColW', 'aSP']) loc[n] = gl.getAttribLocation(prog, n);
+  const U = {}; for (const n of ['uR', 'uT', 'uF', 'uAsp', 'uShift', 'uDist', 'uPs', 'uGust', 'uDrift', 'uAmt', 'uKind',
+                                 'uLow', 'uSize', 'uGloom', 'uLight', 'uSunAt']) U[n] = gl.getUniformLocation(prog, n);
+  return { prog, loc, U };
+}
+const WP = makeWeatherProgram();
+
+// The backdrop (render/viewer.py set_backdrop): a soft glow in the middle of the window fading to near
+// black at its corners, as VTK's radial gradient (by the distance to the farthest corner), dithered.
+const BG = (() => {
+  const prog = gl.createProgram();
+  gl.attachShader(prog, sh(gl.VERTEX_SHADER, `attribute vec2 aXY; void main(){ gl_Position = vec4(aXY, 0.0, 1.0); }`));
+  gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, `precision mediump float;
+uniform vec2 uRes; uniform vec3 uCenter, uEdge;
+void main(){
+  vec2 c = 0.5 * uRes;
+  float k = clamp(length(gl_FragCoord.xy - c) / length(c), 0.0, 1.0);
+  float dither = (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;
+  gl_FragColor = vec4(mix(uCenter, uEdge, k) + dither, 1.0);
+}`));
+  gl.linkProgram(prog);
+  const b = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+  return { prog, b, aXY: gl.getAttribLocation(prog, 'aXY'), U: { uRes: gl.getUniformLocation(prog, 'uRes'),
+           uCenter: gl.getUniformLocation(prog, 'uCenter'), uEdge: gl.getUniformLocation(prog, 'uEdge') } };
+})();
+const LIGHTS = WEATHER.lights;  // the lights (geometry/lighting.py): each ticked on or off, and a brightness
+let lightsOn = new Set(LIGHTS.defaultOn), lightLevel = LIGHTS.defaultLevel;
+// The time of day (geometry/lighting.py LOOKS): look is the one shown, easing toward the time's (easeLook, every frame).
+let timeOfDay = LIGHTS.defaultTime, look = structuredClone(LIGHTS.looks[LIGHTS.defaultTime]);
+function easeLook(shown, target, dt) {  // geometry/lighting.py ease_look
+  const k = 1 - Math.exp(-Math.max(dt, 0) / LIGHTS.timeEase);
+  const move = (a, b) => Array.isArray(b) ? b.map((y, i) => move(a[i], y)) : a + (b - a) * k;
+  const out = {};
+  for (const key of Object.keys(target)) out[key] = move(shown[key], target[key]);
+  return out;
+}
+function lightsNow(on, level, mist, lk = look) {  // geometry/lighting.py lights_now
+  const gain = LIGHTS.levelGain[level];
+  const lamp = on.has('lamp') ? LIGHTS.base[0] * lk.lamp * gain * (1 - LIGHTS.fog[0] * mist) : 0;
+  const bounce = on.has('bounce') ? LIGHTS.base[2] * lk.lamp * gain * (1 - LIGHTS.fog[0] * mist) : 0;
+  const fill = on.has('fill') ? LIGHTS.base[1] * lk.fill * gain * (1 + LIGHTS.fog[1] * mist) : 0;
+  const scene = lk.scene.map(v => v * LIGHTS.levelScene[level]);
+  const backdrop = on.has('glow') ? lk.glow.map(c => c.map(v => Math.min(1, v * gain)))
+                                   : [[0, 0, 0], [0, 0, 0]];
+  return { lamp, fill, bounce, scene, backdrop };
+}
+function drawBackdrop() {
+  gl.useProgram(BG.prog);
+  gl.disable(gl.DEPTH_TEST); gl.depthMask(false);
+  gl.uniform2f(BG.U.uRes, gl.drawingBufferWidth, gl.drawingBufferHeight);
+  const backdrop = lightsNow(lightsOn, lightLevel, 0).backdrop;
+  gl.uniform3fv(BG.U.uCenter, backdrop[0]); gl.uniform3fv(BG.U.uEdge, backdrop[1]);
+  gl.bindBuffer(gl.ARRAY_BUFFER, BG.b);
+  for (let i = 0; i < 8; i++) gl.disableVertexAttribArray(i);
+  gl.enableVertexAttribArray(BG.aXY); gl.vertexAttribPointer(BG.aXY, 2, gl.FLOAT, false, 0, 0);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+  gl.disableVertexAttribArray(BG.aXY);
+  gl.depthMask(true);
+  gl.useProgram(P.prog);
+}
+let weatherParticles = null;  // {b (buffer), sets [[name, first, count]], low, size (the box above the ground)}
+gl.useProgram(P.prog);
+
+// The weather now (geometry/weather.py WeatherState): its kind and what it has brought so far; stepWeather
+// moves it on with the animation (it stands still while paused).
+const toward = (v, goal, up, down, dt) => goal > v ? Math.min(goal, v + dt / up) : Math.max(goal, v - dt / down);
+function weatherState(kind) {
+  const e = WEATHER.effects[kind], amounts = {};
+  for (const k of WEATHER.amounts) amounts[k] = e.particles[k] || 0;
+  return { kind, amounts, gust: e.gust, light: e.light.slice(), snow: e.snow, flash: e.flash || 0, gloom: e.gloom, time: 0,
+           melted: 0, drift: 0 };
+}
+function flashAt(time) {  // geometry/weather.py flash_at: one flash in each window of FLASH_EVERY seconds
+  const every = WEATHER.flashEvery, win = Math.floor(time / every);
+  const r = ((Math.sin(win * 12.9898) * 43758.5453) % 1 + 1) % 1;  // (Python's % is never negative)
+  const age = time - every * (win + 0.15 + 0.7 * r);
+  if (age < 0) return 0;
+  return Math.exp(-age / 0.07) + (age > 0.18 ? 0.6 * Math.exp(-Math.max(age - 0.18, 0) / 0.06) : 0);
+}
+function litNow(w, scene = [1, 1, 1]) {  // geometry/weather.py lit: the weather's light in the Light setting's, with any lightning at full strength
+  const flash = w.flash > 0 ? WEATHER.flashGain * w.flash * flashAt(w.time) : 0;
+  return w.light.map((v, k) => v * (scene[k] + flash));
+}
+function stepWeather(w, dt, gust = null) {  // gust: the wind held there (the Wind slider), not the kind's
+  w.melted = 0;
+  if (dt <= 0) return;
+  const e = WEATHER.effects[w.kind], fade = WEATHER.fade, lightTime = fade / WEATHER.lightStep;
+  for (const k of WEATHER.amounts) w.amounts[k] = toward(w.amounts[k], e.particles[k] || 0, fade, fade, dt);
+  w.gust = gust === null ? toward(w.gust, e.gust, fade, fade, dt) : toward(w.gust, gust, WEATHER.heldFade, WEATHER.heldFade, dt);
+  w.light = w.light.map((v, i) => toward(v, e.light[i], lightTime, lightTime, dt));
+  w.drift += w.gust * dt;
+  w.flash = toward(w.flash, e.flash || 0, fade, fade, dt);
+  w.gloom = toward(w.gloom, e.gloom, fade, fade, dt);
+  w.time += dt;
+  const snow = toward(w.snow, e.snow, WEATHER.snowTime, WEATHER.meltTime, dt);
+  w.melted = Math.max(0, w.snow - snow);  // wets the soil (stepConditions)
+  w.snow = snow;
+}
+let weather = weatherState(savedState && WEATHER.kinds.includes(savedState.weather) ? savedState.weather : 'clear');
+function gustAt(x, y, z, g, t) {  // render/motion.py gust_offset: the wind leans the plant
+  if (g <= 0) return [0, 0, 0];
+  const h = Math.max(y - WEATHER.ground, 0) / WEATHER.side, w = h * h;
+  const push = 0.55 + 0.30 * Math.sin(t * 1.3 + y * 0.7) + 0.15 * Math.sin(t * 3.1 + x * 2.0 + z * 1.3);
+  return [g * w * WEATHER.gustLean * push, -g * w * 0.08 * push * h, g * w * WEATHER.gustSide * Math.sin(t * 2.3 + y * 1.5)];
+}
+function drawWeather(R, f, asp, D, shift, ps, light) {
+  const wp = weatherParticles;
+  if (!wp) return;
+  const amounts = Object.assign({}, weather.amounts, { sun: (weather.amounts.sun || 0) * look.sun_amount });  // as bright as the time of day has it (none at night)
+  const sets = wp.sets.filter(([name]) => (amounts[WEATHER.amountOf[name]] || 0) > 0.001);
+  if (!sets.length) return;
+  gl.useProgram(WP.prog);
+  const U = WP.U, loc = WP.loc, S = 36;
+  gl.uniformMatrix3fv(U.uR, false, R); gl.uniform1f(U.uT, t); gl.uniform1f(U.uF, f); gl.uniform1f(U.uAsp, asp);
+  gl.uniform1f(U.uShift, shift); gl.uniform1f(U.uDist, D);
+  gl.uniform1f(U.uGust, weather.gust); gl.uniform1f(U.uDrift, weather.drift);
+  gl.uniform1f(U.uGloom, weather.gloom); gl.uniform3fv(U.uLight, light); gl.uniform3fv(U.uSunAt, look.sun);
+  gl.uniform3fv(U.uLow, wp.low); gl.uniform3fv(U.uSize, wp.size);
+  gl.bindBuffer(gl.ARRAY_BUFFER, wp.b);
+  gl.enableVertexAttribArray(loc.aUnit); gl.vertexAttribPointer(loc.aUnit, 3, gl.FLOAT, false, S, 0);
+  gl.enableVertexAttribArray(loc.aColW); gl.vertexAttribPointer(loc.aColW, 4, gl.FLOAT, false, S, 12);
+  gl.enableVertexAttribArray(loc.aSP); gl.vertexAttribPointer(loc.aSP, 2, gl.FLOAT, false, S, 28);
+  gl.depthMask(false);
+  for (const [name, first, count] of sets) {
+    gl.uniform1f(U.uAmt, amounts[WEATHER.amountOf[name]]);
+    gl.uniform1f(U.uKind, WEATHER.shaderKind[name]);
+    gl.uniform1f(U.uPs, Math.max(1, ps * (WEATHER.pointScale[name] || 1)));
+    gl.drawArrays(name === 'rain' ? gl.LINES : gl.POINTS, first, count);  // rain: a line a drop
+  }
+  gl.depthMask(true);
+  gl.useProgram(P.prog);
+}
+
+// The conditions (geometry/conditions.py): the soil's water and the temperature, moved by the weather
+// (rain wets, sun and wind dry, the soil drains at its own speed) or set with the sliders; and how the
+// plant takes them: its stresses, building over COND.build seconds and recovering over COND.recover. The soil's
+// food drifts toward the soil's own level, and rain washes it out; the wind does no harm in the Garden.
+function needsOf(type) {
+  const [waterBand, tempBand, cold] = COND.needs[type] || ['moderate', 'mild', 'hardy'];
+  const special = COND.special[type] || {}, sooner = special.heat_sooner || 0;
+  const [low, high, stressed] = COND.tempRange[tempBand];
+  return { type, water: COND.waterRange[waterBand], temp: [low, high - sooner, stressed - sooner], cold,
+           limit: COND.coldLimit[cold], wetBuild: COND.build * (special.wet_build || 1),
+           feed: COND.feedRange[COND.feed[type] || 'moderate'], wind: COND.windTolerance[COND.windOf[type] || 'average'] };
+}
+function severity(n, water, temp, food = null, wind = 0) {
+  let cold = clamp((n.limit + 4 - temp) / 6);
+  if (n.cold === 'hardy') cold = Math.max(cold, COND.hardyFrost * clamp((COND.frostBlooms + 1 - temp) / 3));
+  return { too_wet: clamp((water - n.water[1]) / 20), too_dry: clamp((n.water[0] - water) / 25), too_cold: cold,
+           too_hot: clamp((temp - n.temp[1]) / (n.temp[2] - n.temp[1] + 4)),
+           hungry: food === null ? 0 : clamp((n.feed[0] - food) / 25), overfed: food === null ? 0 : clamp((food - n.feed[1]) / 20),
+           wind: clamp((wind - n.wind) / COND.windSpan) };
+}
+const noStress = () => Object.fromEntries(COND.stresses.map(k => [k, 0]));
+const conditions = { water: COND.startWater, temp: COND.startTemp, needs: needsOf(flowerType), stress: noStress() };
+conditions.food = (conditions.needs.feed[0] + conditions.needs.feed[1]) / 2;
+if (savedState && typeof savedState.food === 'number') conditions.food = clamp(savedState.food, COND.foodMin, COND.foodMax);
+if (savedState && typeof savedState.water === 'number') conditions.water = clamp(savedState.water, COND.waterMin, COND.waterMax);
+if (savedState && typeof savedState.temp === 'number') conditions.temp = clamp(savedState.temp, COND.tempMin, COND.tempMax);
+let condHeld = null;  // the slider held down: it stays where it is
+function stepConditions(dt, kind, melted, soil, shift = 0) {  // shift: °C the time of day moves the weather's temperature
+  const c = conditions;
+  if (c.needs.type !== flowerType) {  // a new plant: unstressed, in its own soil watered to suit it (geometry/conditions.py plant)
+    c.needs = needsOf(flowerType); c.stress = noStress(); c.water = (c.needs.water[0] + c.needs.water[1]) / 2;
+    c.food = (c.needs.feed[0] + c.needs.feed[1]) / 2;
+  }
+  if (dt <= 0) return;
+  const k = COND.climate[kind], drain = (COND.drain[soil] || 1) * (c.temp < 0 ? COND.frozen : 1);
+  const rainIn = k.rain * dt + COND.meltWater * melted;
+  let water = c.water + rainIn;
+  water -= k.dry * drain * dt;
+  if (water > COND.field) water -= COND.drainRate * drain * (water - COND.field) / (COND.waterMax - COND.field) * dt;
+  c.water = clamp(water, COND.waterMin, COND.waterMax);
+  const pull = k.pull * dt;
+  c.temp = clamp(c.temp + clamp(k.temp + shift - c.temp, -pull, pull), COND.tempMin, COND.tempMax);
+  if (condHeld === 'water') c.water = +waterSlider.value;
+  if (condHeld === 'temp') c.temp = +tempSlider.value;
+  const food = COND.soilFood[soil] ?? 50;
+  c.food = clamp(c.food + (food - c.food) * COND.mineralize * dt - COND.leach * rainIn * (COND.drain[soil] || 1), COND.foodMin, COND.foodMax);
+  if (condHeld === 'food') c.food = +foodSlider.value;
+  const target = severity(c.needs, c.water, c.temp, c.food);
+  for (const name of COND.stresses) {
+    const build = name === 'too_wet' ? c.needs.wetBuild : (COND.builds[name] ?? COND.build);
+    c.stress[name] = toward(c.stress[name], target[name], build, COND.recover, dt);
+  }
+}
+const wetLook = water => clamp((water - COND.wetFrom) / (COND.wetTo - COND.wetFrom));
+const waterWord = w => w < 15 ? 'parched' : w < 35 ? 'dry' : w < 60 ? 'moist' : w < 80 ? 'wet' : 'soggy';
+function conditionsStatus() {
+  const c = conditions;
+  const shown = COND.stresses.filter(n => c.stress[n] >= COND.shows).sort((a, b) => c.stress[b] - c.stress[a]);
+  let mood = 'Happy';
+  if (shown.length) {
+    const words = shown.map(n => COND.words[n]);
+    mood = words.length > 1 ? words.slice(0, -1).join(', ') + ' and ' + words[words.length - 1] : words[0];
+    mood = mood[0].toUpperCase() + mood.slice(1);
+  }
+  return { text: `Soil: ${waterWord(c.water)} · ${c.temp.toFixed(0)} °C · ${mood}`, happy: !shown.length };
+}
+// The panel (ui/conditions_panel.py): each slider's track shades the flower's comfortable range green.
+const conditionsPanel = document.getElementById('conditionsPanel'), condStatus = document.getElementById('condStatus');
+const waterSlider = document.getElementById('waterSlider'), tempSlider = document.getElementById('tempSlider');
+const waterValue = document.getElementById('waterValue'), tempValue = document.getElementById('tempValue');
+const windSlider = document.getElementById('windSlider'), windValue = document.getElementById('windValue');
+const foodSlider = document.getElementById('foodSlider'), foodValue = document.getElementById('foodValue');
+let windHeld = null;   // the Wind slider: null (the weather's wind) or the wind held there (0..1) until the weather changes
+windSlider.addEventListener('input', () => { windHeld = +windSlider.value / 100; condShown = ''; showConditions(); });
+windSlider.addEventListener('change', saveState);
+for (const [slider, name] of [[waterSlider, 'water'], [tempSlider, 'temp'], [foodSlider, 'food']]) {
+  slider.addEventListener('input', () => { conditions[name] = +slider.value; showConditions(); });
+  slider.addEventListener('pointerdown', () => { condHeld = name; });
+  slider.addEventListener('change', saveState);
+}
+addEventListener('pointerup', () => { if (condHeld) { condHeld = null; saveState(); } });
+addEventListener('pointercancel', () => { condHeld = null; });
+const trackFor = (low, high, a, b) => {
+  const p = v => ((v - low) / (high - low) * 100).toFixed(1) + '%';
+  const rest = 'rgba(245,245,245,.22)', green = 'rgba(120,205,130,.75)';
+  return `linear-gradient(to right, ${rest} ${p(a)}, ${green} ${p(a)}, ${green} ${p(b)}, ${rest} ${p(b)})`;
+};
+let condShown = '';
+function showConditions() {  // only when what it shows changes
+  const c = conditions, status = conditionsStatus();
+  const w = Math.round(c.water), tc = Math.round(c.temp), f = Math.round(c.food);
+  const wind = Math.round(100 * (windHeld !== null ? windHeld : weather.gust));
+  const key = [w, tc, f, wind, status.text, c.needs.type].join('|');
+  if (key === condShown) return;
+  condShown = key;
+  if (condHeld !== 'water' && document.activeElement !== waterSlider) waterSlider.value = w;
+  if (condHeld !== 'temp' && document.activeElement !== tempSlider) tempSlider.value = tc;
+  if (document.activeElement !== windSlider) windSlider.value = wind;
+  if (condHeld !== 'food' && document.activeElement !== foodSlider) foodSlider.value = f;
+  foodValue.textContent = f;
+  foodSlider.style.setProperty('--track', trackFor(COND.foodMin, COND.foodMax, c.needs.feed[0], c.needs.feed[1]));
+  foodSlider.setAttribute('aria-valuetext', `food ${f}`);
+  waterValue.textContent = w + ' %'; tempValue.textContent = tc + ' °C'; windValue.textContent = wind + ' %';
+  windSlider.style.setProperty('--track', 'rgba(245,245,245,.22)');
+  windSlider.setAttribute('aria-valuetext', `${wind} percent`);
+  waterSlider.style.setProperty('--track', trackFor(COND.waterMin, COND.waterMax, ...c.needs.water));
+  tempSlider.style.setProperty('--track', trackFor(COND.tempMin, COND.tempMax, c.needs.temp[0], c.needs.temp[1]));
+  waterSlider.setAttribute('aria-valuetext', `${w} percent, ${waterWord(c.water)}`);
+  tempSlider.setAttribute('aria-valuetext', `${tc} degrees`);
+  condStatus.textContent = status.text;
+  condStatus.classList.toggle('troubled', !status.happy);
+}
+function layoutConditions() {  // beside the growth slider, or above it on the left
+  const bar = growthBar.getBoundingClientRect(), margin = innerWidth <= 600 ? 16 : 28;
+  conditionsPanel.classList.toggle('stacked', margin + conditionsPanel.offsetWidth + 12 > bar.left);
+}
+addEventListener('resize', layoutConditions);
+
+function useWind(wind) {  // new wind formulas from render/wind.py
+  if (wind.glsl !== P.glsl) {
+    const next = makeProgram(wind.glsl);  // throws on a GLSL error: the old one stays
+    gl.deleteProgram(P.prog); P = next; gl.useProgram(P.prog);
+  }
+  WIND = wind;
+}
+function bind(o) {
+  gl.bindBuffer(gl.ARRAY_BUFFER, o.b); const S = 44, loc = P.loc;
+  gl.enableVertexAttribArray(loc.aPos); gl.vertexAttribPointer(loc.aPos, 3, gl.FLOAT, false, S, 0);
+  gl.enableVertexAttribArray(loc.aCol); gl.vertexAttribPointer(loc.aCol, 3, gl.FLOAT, false, S, 12);
+  gl.enableVertexAttribArray(loc.aVec); gl.vertexAttribPointer(loc.aVec, 3, gl.FLOAT, false, S, 24);
+  gl.enableVertexAttribArray(loc.aSF); gl.vertexAttribPointer(loc.aSF, 2, gl.FLOAT, false, S, 36);
+}
+function deleteScene(scene) {
+  for (const key of ['pts', 'hair', 'roots']) gl.deleteBuffer(scene[key].b);
+}
+
+let W, H, DPR;
+function resize() {
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = innerWidth; H = innerHeight; cv.width = W * DPR; cv.height = H * DPR;
+  gl.viewport(0, 0, cv.width, cv.height);
+}
+addEventListener('resize', resize); resize();
+
+const mouse = { x: 0, y: 0, tx: 0, ty: 0 };
+let controlMode = 'follow', viewYaw = 0, viewPitch = 0, dragPointer = null, dragX = 0, dragY = 0;
+addEventListener('pointermove', e => {
+  const pointerX = e.clientX / W * 2 - 1, pointerY = 1 - e.clientY / H * 2;
+  if (controlMode === 'follow') {
+    // Over a part label or its card the flower holds still, so the label doesn't slide away.
+    if (e.target.closest && e.target.closest('.part-label, #partCard')) return;
+    mouse.tx = pointerX; mouse.ty = -pointerY;
+  } else if (dragPointer === e.pointerId) {
+    viewYaw += (e.clientX - dragX) * 0.004;
+    viewPitch = clamp(viewPitch + (e.clientY - dragY) * 0.004, -1.45, 1.45);
+    dragX = e.clientX; dragY = e.clientY;
+  }
+});
+let paused = false, t = 0, last = performance.now();
+addEventListener('keydown', e => {
+  if (e.key === ' ' && !e.target.closest('button,input')) { paused = !paused; e.preventDefault(); }
+  else if ((e.key === 'l' || e.key === 'L') && !e.target.closest('input') && !e.repeat) toggleLabels();
+  else if ((e.key === 's' || e.key === 'S') && !e.target.closest('input') && !e.repeat) togglePlay();
+  else if (play === 'sim' && !e.target.closest('input') && ['g', 'G', '2', 'w', 'W'].includes(e.key)) { /* the sim sets these */ }
+  else if ((e.key === 'g' || e.key === 'G') && !e.target.closest('input') && !e.repeat) toggleGrowth();
+  else if (e.key === '2' && !e.target.closest('input') && !e.repeat) toggleSpeed();
+  else if ((e.key === 'w' || e.key === 'W') && !e.target.closest('input') && !e.repeat) cycleWeather();
+  else if ((e.key === 'i' || e.key === 'I') && !e.target.closest('input') && !e.repeat) toggleLightList();
+  else if ((e.key === 't' || e.key === 'T') && !e.target.closest('input') && !e.repeat) cycleTime();
+  else if ((e.key === 'a' || e.key === 'A') && play === 'sim' && !e.target.closest('input') && !e.repeat) toggleAutoplay();
+  else if (e.key === 'Escape' && labelView.open !== null) { closeCard(true); }
+});
+
+const flowerStatus = document.getElementById('flowerStatus');
+const flowerName = document.getElementById('flowerName');
+const flowerDescription = document.getElementById('flowerDescription');
+const flowerSoil = document.getElementById('flowerSoil');
+const flowerSearch = document.getElementById('flowerSearch');
+const flowerSuggestions = document.getElementById('flowerSuggestions');
+const viewMode = document.getElementById('viewMode');
+const refreshFlower = document.getElementById('refreshFlower');
+const randomFlower = document.getElementById('randomFlower');
+const flowerLoader = document.getElementById('flowerLoader');
+const flowerLoaderLabel = document.getElementById('flowerLoaderLabel');
+const flowerLoaderTimer = document.getElementById('flowerLoaderTimer');
+const loaderAnnouncement = document.getElementById('loaderAnnouncement');
+let flowerLoaderStartedAt = 0, flowerLoaderInterval = null, flowerLoaderHideTimeout = null;
+
+function setFlowerLoaderState(status) {
+  if (flowerLoaderInterval !== null) {
+    clearInterval(flowerLoaderInterval);
+    flowerLoaderInterval = null;
+  }
+  if (flowerLoaderHideTimeout !== null) {
+    clearTimeout(flowerLoaderHideTimeout);
+    flowerLoaderHideTimeout = null;
+  }
+  flowerLoader.dataset.status = status;
+  flowerLoader.hidden = false;
+  if (status === 'working') {
+    flowerLoaderStartedAt = performance.now();
+    flowerLoaderLabel.textContent = 'Fading';
+    flowerLoaderTimer.textContent = '0.0s';
+    loaderAnnouncement.textContent = 'Fading, in progress';
+    flowerLoaderInterval = setInterval(() => {
+      flowerLoaderTimer.textContent = ((performance.now() - flowerLoaderStartedAt) / 1000).toFixed(1) + 's';
+    }, 100);
+    return;
+  }
+  const elapsed = Math.max(0, performance.now() - flowerLoaderStartedAt);
+  const seconds = (elapsed / 1000).toFixed(1);
+  const label = status === 'done' ? 'Done in' : 'Failed after';
+  flowerLoaderLabel.textContent = label;
+  flowerLoaderTimer.textContent = seconds + 's';
+  loaderAnnouncement.textContent = label + ' ' + seconds + ' seconds';
+  flowerLoaderHideTimeout = setTimeout(() => {
+    flowerLoader.hidden = true;
+    loaderAnnouncement.textContent = '';
+    flowerLoaderHideTimeout = null;
+  }, 1800);
+}
+
+viewMode.setAttribute('aria-pressed', 'false');
+viewMode.addEventListener('click', () => {
+  const modes = ['follow', 'drag'];
+  controlMode = modes[(modes.indexOf(controlMode) + 1) % modes.length];
+  const labels = {
+    follow: ['Mode: Follow cursor', 'Move the cursor to tilt the flower'],
+    drag: ['Mode: Drag 360', 'Drag over the flower to rotate it in 360 degrees'],
+  };
+  const [label, description] = labels[controlMode];
+  viewMode.textContent = label;
+  viewMode.title = description;
+  viewMode.setAttribute('aria-label', 'Change interaction mode. Current mode: ' + label.replace('Mode: ', ''));
+  viewMode.setAttribute('aria-pressed', String(controlMode !== 'follow'));
+  cv.style.cursor = controlMode === 'drag' ? 'grab' : '';
+  cv.style.touchAction = controlMode === 'follow' ? '' : 'none';
+  if (controlMode === 'follow') { mouse.tx = 0; mouse.ty = 0; }
+});
+refreshFlower.addEventListener('click', () => requestScene(flowerType));
+randomFlower.addEventListener('click', () => {
+  const choices = FLOWERS.filter(flower => flower.type !== flowerType);
+  chooseFlower(choices[Math.floor(Math.random() * choices.length)]);
+});
+cv.addEventListener('pointerdown', e => {
+  closeCard(false);  // a click on the flowers closes a label's card
+  if (controlMode !== 'drag') return;
+  dragPointer = e.pointerId; dragX = e.clientX; dragY = e.clientY;
+  cv.setPointerCapture(e.pointerId); cv.style.cursor = 'grabbing';
+});
+function endViewDrag(e) {
+  if (dragPointer !== e.pointerId) return;
+  dragPointer = null;
+  if (cv.hasPointerCapture(e.pointerId)) cv.releasePointerCapture(e.pointerId);
+  if (controlMode === 'drag') cv.style.cursor = 'grab';
+}
+cv.addEventListener('pointerup', endViewDrag);
+cv.addEventListener('pointercancel', endViewDrag);
+if (savedState && savedState.mode === 'drag') viewMode.click();
+
+let activeIndex = Math.max(0, FLOWERS.findIndex(flower => flower.type === flowerType)), menuLocked = true;
+let matchingFlowers = [], activeSuggestion = -1;
+
+function closeFlowerSuggestions() {
+  matchingFlowers = []; activeSuggestion = -1;
+  flowerSuggestions.replaceChildren();
+  flowerSuggestions.dataset.open = 'false';
+  flowerSearch.setAttribute('aria-expanded', 'false');
+  flowerSearch.removeAttribute('aria-activedescendant');
+}
+
+function setActiveSuggestion(index) {
+  if (!matchingFlowers.length) return;
+  activeSuggestion = (index + matchingFlowers.length) % matchingFlowers.length;
+  const options = flowerSuggestions.querySelectorAll('[role="option"]');
+  options.forEach((option, i) => option.setAttribute('aria-selected', String(i === activeSuggestion)));
+  const active = options[activeSuggestion];
+  flowerSearch.setAttribute('aria-activedescendant', active.id);
+  active.scrollIntoView({ block: 'nearest' });
+}
+
+function updateFlowerSuggestions() {
+  const query = flowerSearch.value.trim().toLowerCase();
+  closeFlowerSuggestions();
+  if (!query) return;
+  matchingFlowers = FLOWERS.filter(flower => flower.title.toLowerCase().startsWith(query));
+  flowerSuggestions.dataset.open = 'true';
+  flowerSearch.setAttribute('aria-expanded', 'true');
+  if (!matchingFlowers.length) {
+    const empty = document.createElement('div');
+    empty.className = 'flower-no-results'; empty.textContent = 'No matching flowers';
+    flowerSuggestions.appendChild(empty);
+    return;
+  }
+  matchingFlowers.forEach((flower, i) => {
+    const option = document.createElement('button');
+    option.type = 'button'; option.className = 'flower-option'; option.id = 'flower-option-' + i;
+    option.setAttribute('role', 'option'); option.setAttribute('aria-selected', 'false');
+    option.textContent = flower.title;
+    option.addEventListener('mousedown', e => e.preventDefault());
+    option.addEventListener('click', () => chooseFlower(flower));
+    flowerSuggestions.appendChild(option);
+  });
+}
+
+function chooseFlower(flower) {
+  activeIndex = FLOWERS.indexOf(flower);
+  flowerName.textContent = flower.title;
+  flowerDescription.textContent = flower.description;
+  flowerSoil.textContent = soilLine(flower.type);
+  flowerSearch.value = '';
+  closeFlowerSuggestions();
+  if (flower.type !== flowerType) requestScene(flower.type);
+}
+
+flowerSearch.addEventListener('input', updateFlowerSuggestions);
+flowerSearch.addEventListener('focus', updateFlowerSuggestions);
+flowerSearch.addEventListener('blur', () => setTimeout(closeFlowerSuggestions, 120));
+flowerSearch.addEventListener('keydown', e => {
+  if (e.key === 'ArrowDown') { e.preventDefault(); setActiveSuggestion(activeSuggestion + 1); }
+  else if (e.key === 'ArrowUp') { e.preventDefault(); setActiveSuggestion(activeSuggestion < 0 ? matchingFlowers.length - 1 : activeSuggestion - 1); }
+  else if (e.key === 'Enter' && matchingFlowers.length) {
+    e.preventDefault(); chooseFlower(matchingFlowers[activeSuggestion < 0 ? 0 : activeSuggestion]);
+  } else if (e.key === 'Escape') closeFlowerSuggestions();
+});
+
+function setMenuLocked(locked) {
+  menuLocked = locked;
+  flowerSearch.disabled = locked;
+  refreshFlower.disabled = locked;
+  randomFlower.disabled = locked;
+  if (locked) closeFlowerSuggestions();
+}
+
+function syncMenuToFlower() {
+  const index = FLOWERS.findIndex(flower => flower.type === flowerType);
+  if (index >= 0) activeIndex = index;
+  flowerName.textContent = FLOWERS[activeIndex].title;
+  flowerDescription.textContent = FLOWERS[activeIndex].description;
+  flowerSoil.textContent = soilLine(FLOWERS[activeIndex].type);
+  flowerSearch.value = '';
+}
+syncMenuToFlower();
+
+// --- Changing bouquets: sand in the wind (render/wind.py) --------------------
+// The old bouquet blows away to the right as soon as a new one is asked for;
+// the new one blows in from the left once it is built (and the old one has
+// been leaving for WIND.arriveAfter seconds). Same as the desktop app.
+class WindClock {  // WindChange in render/wind.py (grow: the new plant grows in place once the old one has gone)
+  constructor(leaving = true, grow = false) { this.leave = leaving ? 0 : null; this.arrive = null; this.isReady = false; this.grow = grow; }
+  ready() { this.isReady = true; }
+  step(dt) {
+    if (this.leave !== null) {
+      let speed = 1;
+      if (!this.isReady && this.leave > 1.3) speed = Math.min(1, Math.max(0.02, (WIND.hold - this.leave) / 0.8));
+      this.leave += dt * speed;
+      if (this.leave >= WIND.duration) this.leave = null;
+    }
+    if (this.isReady && this.arrive === null && (this.leave === null || (!this.grow && this.leave >= WIND.arriveAfter))) this.arrive = 0;
+    else if (this.arrive !== null) this.arrive += dt;
+    return [this.leave, this.arrive, this.arrive !== null && this.arrive >= (this.grow ? 0 : WIND.duration) && this.leave === null];
+  }
+}
+const MAX_STEP = 0.05;  // seconds: a stalled frame doesn't make the sand jump
+// A bouquet on screen: {buffers, phase (0 steady, 1 leaving, 2 arriving), tau, growClock, whole}; growClock is
+// the seconds it has been growing (null: not yet; it runs with the animation, so it stops while paused);
+// whole: the whole plant grows (geometry/growth.py), otherwise only its roots, after it has blown in.
+let cur = null, inc = null;
+let change = null;            // {clock, last, result, flowerType, seed} while changing
+let uploadJob = null, requestId = 0, pythonReady = false, codeErrorShown = false, windError = null;
+
+function saveState() {
+  if (session) session.setItem(STATE_KEY, JSON.stringify({ flower: flowerType, seed, mode: controlMode, labels: labelsOn, growth: growthOn,
+                                                           speed: growSpeed, weather: play === 'sim' ? gardenWeather : weather.kind, soil: soilChoice, wind: windHeld, time: timeOfDay, play, simMode, lights: [...lightsOn], brightness: lightLevel,
+                                                           water: Math.round(conditions.water * 10) / 10, temp: Math.round(conditions.temp * 10) / 10,
+                                                           food: Math.round(conditions.food * 10) / 10 }));
+}
+
+function dropIncoming() {
+  if (inc) { deleteScene(inc.buffers); inc = null; }
+  if (uploadJob) { deleteScene(uploadJob.buffers); uploadJob = null; }
+}
+
+function arriveDone() {
+  if (inc) { if (cur) deleteScene(cur.buffers); cur = inc; inc = null; }
+  if (cur) { cur.phase = 0; cur.tau = 0; }
+}
+
+function startWind() {
+  const now = performance.now();
+  if (change && change.result === null && change.clock.arrive === null) {
+    // Still blowing away (an earlier request was replaced): keep going and
+    // wait for the new bouquet instead of the earlier one.
+    dropIncoming();
+    change.clock.isReady = false;
+    return;
+  }
+  if (change) arriveDone();  // something was blowing in: let it settle at once
+  if (cur) { cur.phase = 1; cur.tau = 0; }
+  change = { clock: new WindClock(!!cur, growthOn), last: now, result: null };
+}
+
+function finish(state) {
+  setMenuLocked(false);
+  if (flowerLoader.dataset.status !== state) setFlowerLoaderState(state);
+  if (state === 'done') console.log(`[app] showing ${FLOWERS[activeIndex].title} (seed ${seed})`);
+  saveState();
+}
+
+function stepChange(now) {
+  if (!change) return;
+  const dt = Math.min(Math.max((now - change.last) / 1000, 0), MAX_STEP);
+  change.last = now;
+  const clock = change.clock;
+  const [leave, arrive, finished] = clock.step(dt);
+  if (leave !== null) { if (cur) cur.tau = leave; }
+  else if (clock.isReady && change.result === 'done' && inc && cur) { deleteScene(cur.buffers); cur = null; }
+  const arriving = inc || cur;
+  if (arrive !== null && arriving) {
+    if (clock.grow) { if (arriving.growClock === null) arriving.growClock = 0; }  // the new plant grows in place
+    else arriving.tau = arrive;
+  }
+  if (!finished) return;
+  const done = change;
+  change = null;
+  arriveDone();
+  if (cur && cur.growClock === null) cur.growClock = 0;  // its roots grow now (a growing or returning bouquet keeps its own)
+  if (done.result === 'done') {
+    flowerType = done.flowerType; seed = done.seed;
+    draggableAgain();   // (Growth turned on while it blew in whole)
+    resoil();           // (the Soil list changed while it came in)
+    prebuildSoil();
+    if (codeErrorShown) { syncMenuToFlower(); codeErrorShown = false; }
+    if (windError) showCodeError(windError);
+  }
+  finish(done.result);
+}
+
+function showCodeError(message) {  // the Python code failed to load: say what broke
+  flowerDescription.textContent = 'Error: ' + message;
+  codeErrorShown = true;
+}
+
+function sceneFailed(message) {
+  console.error('Flower scene generation failed:', message);
+  syncMenuToFlower();  // back to the flower on screen
+  setFlowerLoaderState('error');
+  dropIncoming();
+  if (!cur) { change = null; finish('error'); return; }
+  cur.phase = 2; cur.tau = 0;  // the bouquet that was blowing away blows back in
+  const clock = new WindClock(false); clock.ready();
+  change = { clock, last: performance.now(), result: 'error' };
+}
+
+function startSceneUpload(data) {
+  const buffers = {}, items = [];
+  for (const key of ['pts', 'hair', 'roots']) {
+    const values = data[key];
+    const b = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, b);
+    gl.bufferData(gl.ARRAY_BUFFER, values.byteLength, gl.DYNAMIC_DRAW);
+    buffers[key] = { b, n: values.length / 11 };
+    items.push({ b, values, offset: 0 });
+  }
+  uploadJob = { buffers, items, index: 0, flowerType: data.flowerType, seed: data.seed, labels: labelData(data),
+                soil: data.soil, soilLabels: data.soilLabels || {}, earth: data.earth, earthKind: data.earthKind || data.soil };
+}
+
+// The upload goes in UPLOAD_CHUNK pieces, as many a frame as fit in UPLOAD_MS of it (at least one), so a fast
+// machine takes the bouquet in a few frames and a slow one keeps its frame rate (it was a fixed 2 MB a frame:
+// 7-22 frames, 100-370 ms; a whole bouquet in one frame stalled it ~95 ms; 4 ms: 3-11 frames, 40-190 ms, measured
+// 2026-12-15 on a fast machine, no more dropped frames than before).
+const UPLOAD_CHUNK = 1 << 20, UPLOAD_MS = 4;
+function pumpSceneUpload(now) {
+  if (!uploadJob) return;
+  const start = performance.now();
+  let first = true;
+  while (uploadJob.index < uploadJob.items.length && (first || performance.now() - start < UPLOAD_MS)) {
+    first = false;
+    const item = uploadJob.items[uploadJob.index];
+    const count = Math.min(item.values.length - item.offset, UPLOAD_CHUNK / Float32Array.BYTES_PER_ELEMENT);
+    if (count > 0) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, item.b);
+      gl.bufferSubData(gl.ARRAY_BUFFER, item.offset * Float32Array.BYTES_PER_ELEMENT, item.values.subarray(item.offset, item.offset + count));
+      item.offset += count;
+    }
+    if (item.offset === item.values.length) uploadJob.index++;
+  }
+  if (uploadJob.index < uploadJob.items.length) return;
+  const job = uploadJob;
+  uploadJob = null;
+  if (!change) { deleteScene(job.buffers); return; }
+  // It waits beyond the left edge (or, growing, unseen in place) until its time comes.
+  const grow = change.clock.grow;
+  inc = Object.assign({ buffers: job.buffers, phase: grow ? 0 : 2, tau: 0, growClock: null, whole: grow, soil: job.soil,
+                        flowerType: job.flowerType, soilLabels: job.soilLabels }, job.labels);
+  Object.assign(change, { flowerType: job.flowerType, seed: job.seed, result: 'done', last: now });
+  change.clock.ready();
+  if (job.earth) soilPictures.set(job.earthKind, job.earth);
+  dressSoil(inc);
+  showSoil(inc.soil);  // the soil changes to the new flower's while it comes in
+}
+
+// --- Python in a Web Worker ----------------------------------------------------
+let sceneWorker = null;
+function createSceneWorker() {
+  // Opened as a file, Chrome only runs classic workers from a Blob; served
+  // pages (and previews that can't load scripts into classic workers) get a
+  // module worker.
+  const asModule = location.protocol !== 'file:';
+  const source = 'const PYODIDE_URL = ' + JSON.stringify(PYODIDE_URL) + ', MODULE_WORKER = ' + asModule + ';\n' +
+                 document.getElementById('pythonWorker').textContent;
+  const url = URL.createObjectURL(new Blob([source], { type: 'text/javascript' }));
+  const worker = new Worker(url, asModule ? { type: 'module' } : undefined);
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+  return worker;
+}
+
+function applyInfo(data) {
+  recentScenes.clear();   // (the flower code may have changed)
+  if (!pythonReady) {
+    pythonReady = true;
+    console.log(`[app] Python ready after ${(performance.now() / 1000).toFixed(1)} s`);
+    if (flowerLoader.dataset.status === 'working') flowerLoaderLabel.textContent = 'Fading';
+  }
+  if (data.error) { console.error('Python code:', data.error); showCodeError(data.error); return; }
+  if (data.info.error) { console.error('Python code:', data.info.error); showCodeError(data.info.error); return; }
+
+  if (data.info.flowers.length) {  // catalog.py may have changed
+    const shown = FLOWERS[activeIndex] ? FLOWERS[activeIndex].type : flowerType;
+    FLOWERS = data.info.flowers;
+    activeIndex = Math.max(0, FLOWERS.findIndex(flower => flower.type === shown));
+    if (!codeErrorShown) {
+      flowerName.textContent = FLOWERS[activeIndex].title;
+      flowerDescription.textContent = FLOWERS[activeIndex].description;
+    }
+  }
+  try {
+    useWind(data.info.wind);
+    if (windError) { windError = null; syncMenuToFlower(); codeErrorShown = false; }
+  } catch (error) {  // the old wind keeps blowing; the message stays until the GLSL works again
+    windError = 'Wind shader: ' + String(error.message).trim();
+    console.error(windError);
+    showCodeError(windError);
+  }
+}
+
+try {
+  sceneWorker = createSceneWorker();
+  sceneWorker.onmessage = event => {
+    const data = event.data;
+    if (data.kind === 'info') { applyInfo(data); return; }
+    if (data.kind === 'fatal') { console.error('Python worker:', data.error); return; }
+    if (data.kind === 'frame') { frameReady(data); return; }
+    if (data.kind === 'soil') { soilBuilt(data); return; }
+    if (data.id !== requestId) return;  // an older request's late result
+    if (data.error) { sceneFailed(data.error); return; }
+    console.log(`[app] Python built the bouquet in ${data.seconds.toFixed(2)} s`);
+    rememberScene(data);
+    try { startSceneUpload(data); }
+    catch (error) { sceneFailed(error.message || String(error)); }
+  };
+  sceneWorker.onerror = event => sceneFailed(event.message || 'Worker error');
+  sceneWorker.postMessage({ kind: 'init', files: SOURCES });
+} catch (error) {
+  console.error(error);
+}
+
+let frameRequestId = 0;
+// The soil (catalog.py SOILS, geometry/soil.py): each kind's picture is built by Python once, the first time
+// it's needed (with the box, or with a bouquet), and kept here.
+const soilPictures = new Map();   // kind -> RGBA bytes
+let soilComing = new Set();       // kinds the box being built will bring
+// The other soils' pictures are built while the worker is idle, one at a time, most used first, so a flower in a
+// new soil doesn't wait 0.3-1.4 s for its picture (measured 2026-12-14; ui/window.py _prebuild_soil).
+let soilBuilding = null;
+const soilFailed = new Set();
+function prebuildSoil() {
+  if (!sceneWorker || !pythonReady || soilBuilding || change || uploadJob) return;
+  const uses = new Map();
+  for (const f of FLOWERS) { const k = soilOf(f.type); uses.set(k, (uses.get(k) || 0) + 1); }
+  const wanted = soilNow(flowerType);   // (the Soil list's first)
+  const next = [...uses.keys()].sort((a, b) => (b === wanted) - (a === wanted) || uses.get(b) - uses.get(a))
+    .find(k => !soilPictures.has(k) && !soilComing.has(k) && !soilFailed.has(k));
+  if (!next) return;
+  soilBuilding = next;
+  sceneWorker.postMessage({ kind: 'soil', soil: next });
+}
+function soilBuilt(data) {
+  soilBuilding = null;
+  if (data.error || !data.earth) soilFailed.add(data.soil);
+  else if (!soilPictures.has(data.soil)) soilPictures.set(data.soil, data.earth);
+  if (cur && !change && cur.soil === data.soil) showSoil(cur.soil);   // the soil the Soil list chose, now it has its picture
+  prebuildSoil();
+}
+function requestFrame() {  // quick; the view refits when it arrives
+  if (!sceneWorker) return;
+  const kind = soilNow(flowerType);
+  soilComing = new Set([kind]);
+  sceneWorker.postMessage({ kind: 'frame', id: ++frameRequestId, soil: kind });
+}
+function earthTexture(bytes, size) {  // a soil picture as a texture: its first row is v = 0; mipmaps for when it's small
+  const tex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, size[0], size[1], 0, gl.RGBA, gl.UNSIGNED_BYTE, bytes);
+  gl.generateMipmap(gl.TEXTURE_2D);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  return tex;
+}
+// A new bouquet's soil (render/viewer.py BoxLayer.set_soil): the old picture fades into the new one over
+// SOIL_INFO.fade seconds (stepSoil); a change while one is fading starts from whichever shows more.
+// A bouquet into the soil it grows in now: its soil, and that soil's labels in place of the others
+// (geometry/scene.py builds them for every soil; ui/window.py _dress_soil).
+function dressSoil(layer) {
+  const kind = soilNow(layer.flowerType);
+  if (layer.soil === kind || !layer.soilLabels || !layer.soilLabels[kind]) return;
+  layer.labels = layer.labels.filter(l => !l.part.startsWith('soil-')).concat(layer.soilLabels[kind]);
+  layer.soil = kind;
+  if (labelView.layer === layer) labelView.layer = null;   // (made again next frame)
+}
+function resoil() {  // the plant on screen into its soil now (after the Soil list, or Flower Sim on or off)
+  if (!cur || change) return;
+  dressSoil(cur); showSoil(cur.soil);
+  if (!soilPictures.has(cur.soil)) prebuildSoil();
+}
+function showSoil(kind, bytes) {
+  if (bytes) soilPictures.set(kind, bytes);
+  if (!frame || !soilPictures.has(kind) || kind === frame.kinds[frame.kinds.length - 1]) return;
+  if (frame.soilMix !== null && frame.soilMix >= 0.5) {
+    gl.deleteTexture(frame.earth); frame.earth = frame.earthNew; frame.kinds = [frame.kinds[1]];
+  } else if (frame.soilMix !== null) {
+    gl.deleteTexture(frame.earthNew); frame.kinds = [frame.kinds[0]];
+  }
+  frame.earthNew = earthTexture(soilPictures.get(kind), frame.soilSize);
+  frame.kinds.push(kind);
+  frame.soilMix = 0;
+}
+function stepSoil(dt) {
+  if (!frame || frame.soilMix === null) return;
+  frame.soilMix = Math.min(1, frame.soilMix + dt / SOIL_INFO.fade);
+  if (frame.soilMix < 1) return;
+  gl.deleteTexture(frame.earth);
+  frame.earth = frame.earthNew; frame.kinds = [frame.kinds[1]]; frame.soilMix = null;
+}
+function frameReady(data) {
+  if (data.id !== frameRequestId) return;
+  if (data.error) {
+    console.error('Box failed:', data.error);
+    return;
+  }
+  const first = !frame;
+  if (frame) {
+    gl.deleteBuffer(frame.b); gl.deleteBuffer(frame.soil.b); gl.deleteTexture(frame.earth);
+    if (frame.soilMix !== null) gl.deleteTexture(frame.earthNew);
+  }
+  const upload = array => {
+    const b = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, b);
+    gl.bufferData(gl.ARRAY_BUFFER, array, gl.STATIC_DRAW);
+    return { b, n: array.length / 11 };
+  };
+  const lines = upload(data.pts);
+  soilPictures.set(data.soilKind, data.earth);
+  soilComing = new Set();
+  // earth: the soil's picture (earthNew, soilMix 0..1: the one fading in while the soil changes, showSoil).
+  frame = { b: lines.b, n: lines.n, soil: upload(data.soil), earth: earthTexture(data.earth, data.soilTexture),
+            earthNew: null, soilMix: null, kinds: [data.soilKind], soilSize: data.soilTexture,
+            distance: data.distance, rest: data.rest, fit: data.fit, center: data.center };
+  if (data.weather && data.weather.length) {  // the weather's particles (web_entry.py weather_particles)
+    if (weatherParticles) gl.deleteBuffer(weatherParticles.b);
+    const b = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, data.weather, gl.STATIC_DRAW);
+    const [low, high] = data.air;
+    weatherParticles = { b, sets: data.weatherSets, low, size: high.map((v, i) => v - low[i]) };
+  }
+  if (cur && cur.soil && !change) showSoil(cur.soil);  // a bouquet already on screen keeps its own soil
+  // Follow cursor turns around the style's resting turn: the first time it starts there,
+  // later it eases over to it (render/camera.py set_rest).
+  if (first) { viewYaw = data.rest[0]; viewPitch = data.rest[1]; }
+}
+
+// The last RECENT_SCENES bouquets, by flower and seed (in this tab's memory only), without their soil pictures (kept
+// in soilPictures): going back to one uploads it again without building it (ui/window.py recent).
+const RECENT_SCENES = 3, recentScenes = new Map();
+const sceneCopy = d => ({ flowerType: d.flowerType, seed: d.seed, pts: d.pts, hair: d.hair, roots: d.roots, soil: d.soil, earth: null, soilLabels: d.soilLabels,
+                          labels: structuredClone(d.labels), growth: structuredClone(d.growth), pieces: structuredClone(d.pieces) });
+function rememberScene(data) {
+  const key = data.flowerType + '|' + data.seed;
+  recentScenes.delete(key);
+  recentScenes.set(key, sceneCopy(data));
+  while (recentScenes.size > RECENT_SCENES) recentScenes.delete(recentScenes.keys().next().value);
+}
+
+function requestScene(type, seedArg) {
+  if (!sceneWorker) return;
+  requestId++;
+  const s = seedArg ?? (Math.floor(Math.random() * 0x100000000) >>> 0);
+  pendingSeed = s;
+  setMenuLocked(true);
+  setFlowerLoaderState('working');
+  if (!pythonReady) flowerLoaderLabel.textContent = 'Loading Python';
+  startWind();
+  const key = type + '|' + s, remembered = recentScenes.get(key);
+  if (remembered) {  // (after the change-over has started, like a build that came back)
+    recentScenes.delete(key); recentScenes.set(key, remembered);
+    const id = requestId;
+    setTimeout(() => {
+      if (id !== requestId) return;
+      try { startSceneUpload(sceneCopy(remembered)); } catch (error) { sceneFailed(error.message || String(error)); }
+    }, 0);
+    return;
+  }
+  const kind = soilNow(type);
+  sceneWorker.postMessage({ kind: 'build', id: requestId, flowerType: type, seed: s, soil: !soilPictures.has(kind) && !soilComing.has(kind) ? kind : false });
+}
+
+requestFrame();  // first: it's quick, and the view fits it
+requestScene(flowerType, savedState && savedState.flower === flowerType && savedState.seed != null ? savedState.seed : undefined);
+
+// --- Part labels: the names of the flower's parts, with arrows (render/labels.py) ---
+// geometry/labels.py gives each label a few anchors (points of the bouquet with their
+// motion seeds); every frame they move and turn like the shader moves them, the arrow
+// points at the one nearest the viewer, and the label sits just outside the bouquet's
+// outline on that side. Same rules and numbers as render/labels.py: keep them alike.
+const LABEL = { GAP: 26, SPACE: 6, EDGE: 10, TOP: 64, SWITCH: 0.12, DIM: 0.35, EASE: 10, FADE: 8, CARD_GAP: 8 };
+const labelsToggle = document.getElementById('labelsToggle');
+const labelButtons = document.getElementById('labelButtons');
+const labelArrows = document.getElementById('labelArrows');
+const partCard = document.getElementById('partCard');
+const labelView = { layer: null, labels: [], buttons: [], arrows: [], glows: [], chosen: [], pos: [], alpha: [], sizes: [], open: null, hover: null };
+let labelsOn = false;
+// The part lit up in the flower while its label is hovered or its card is open (ui/window.py _step_highlight):
+// its number (geometry/helpers.py PART_IDS) and how far (0..1, fading in HIGHLIGHT_FADE s).
+const highlight = { part: 0, amount: 0 }, HIGHLIGHT_FADE = 0.15;
+function stepHighlight(target, dt) {
+  if (target && target !== highlight.part && highlight.amount <= 0) highlight.part = target;
+  const goal = target && target === highlight.part ? 1 : 0, step = dt / HIGHLIGHT_FADE;
+  highlight.amount = goal > highlight.amount ? Math.min(goal, highlight.amount + step) : Math.max(goal, highlight.amount - step);
+  if (highlight.amount <= 0 && !target) highlight.part = 0;
+}
+
+function labelData(data) {  // what a bouquet layer keeps for its labels: anchors, outline samples, root time
+  const sample = (values, count) => {  // xyz of up to `count` points spread evenly through a packed buffer
+    const n = values.length / 11, k = Math.min(n, count), out = new Float32Array(k * 3);
+    for (let i = 0; i < k; i++) { const j = Math.floor((i + 0.5) * n / k) * 11; out.set(values.subarray(j, j + 3), i * 3); }
+    return out;
+  };
+  let rootsTime = 0;
+  for (let j = 6; j < data.roots.length; j += 11) rootsTime = Math.max(rootsTime, data.roots[j]);
+  // The opening pieces' pivots and axes, for the uniforms (web/web_entry.py pieces).
+  const piv = new Float32Array(3 * OPEN.maxPieces), ax = new Float32Array(3 * OPEN.maxPieces);
+  (data.pieces || []).forEach((row, i) => { piv.set(row.slice(0, 3), 3 * i); ax.set(row.slice(3, 6), 3 * i); });
+  return { labels: data.labels || [], outline: sample(data.pts, 900), rootOutline: sample(data.roots, 300), rootsTime,
+           growth: data.growth || null, pieces: { piv, ax } };
+}
+
+function setLabelsOn(on) {
+  labelsOn = on;
+  labelsToggle.textContent = on ? 'Labels: On' : 'Labels: Off';
+  labelsToggle.title = on ? "Hide the names of the flower's parts" : "Show the names of the flower's parts";
+  labelsToggle.setAttribute('aria-pressed', String(on));
+  if (!on) closeCard(false);
+}
+function toggleLabels() { setLabelsOn(!labelsOn); saveState(); }
+labelsToggle.addEventListener('click', toggleLabels);
+if (savedState && savedState.labels) setLabelsOn(true);
+
+// Growth (ui/window.py toggle_growth): each new plant grows in place; off, it blows in whole. Turned
+// off, a plant still growing shows whole at once (its roots go on growing); turned back on, the plant on
+// screen can be dragged on the growth slider again.
+const growthToggle = document.getElementById('growthToggle');
+function setGrowthOn(on) {
+  growthOn = on;
+  growthToggle.textContent = on ? 'Growth: On' : 'Growth: Off';
+  growthToggle.title = on ? 'Show new flowers whole, blown in by the wind' : 'Show each new flower growing';
+  growthToggle.setAttribute('aria-pressed', String(on));
+  if (!on) { for (const layer of [cur, inc]) if (layer) layer.whole = false; }
+  else draggableAgain();
+  setGrowSpeed(growSpeed);  // greyed out while Growth is off
+}
+function draggableAgain() {  // Growth is on: the plant on screen, if shown whole, can be dragged on the slider again,
+  if (!growthOn || change || play === 'sim' || !cur || cur.whole) return;   // as it is: fully grown (roots still growing finish)
+  cur.whole = true;
+  cur.growClock = Math.max(cur.growClock || 0, cur.growth && cur.growth.end || 0);
+}
+function toggleGrowth() { setGrowthOn(!growthOn); saveState(); }
+growthToggle.addEventListener('click', toggleGrowth);
+// Speed (ui/window.py toggle_speed): the growth clocks run 1x or 2x as fast, from now on. Only while
+// Growth is on (off, only the roots grow, at the speed chosen).
+const speedToggle = document.getElementById('speedToggle');
+function setGrowSpeed(speed) {
+  growSpeed = speed;
+  speedToggle.textContent = speed + '×';
+  speedToggle.disabled = !growthOn;
+  speedToggle.title = !growthOn ? 'Growth speed (turn Growth on to change it)' : speed > 1 ? 'Grow at the normal speed' : 'Grow twice as fast';
+  speedToggle.setAttribute('aria-label', 'Growth speed. Currently ' + speed + ' times');
+}
+// Header rows (ui/menu.py _layout_header): the buttons wrap onto more rows when they don't fit beside the
+// title (flex-wrap above); the title and the first row are centered on each other, and the flower's name,
+// description and search move down by however much taller than one row the header is (--header-extra).
+const menuHeader = document.getElementById('menuHeader'), headerTitle = menuHeader.querySelector('strong');
+const headerActions = document.getElementById('headerActions');
+function layoutHeader() {
+  headerTitle.style.marginTop = headerActions.style.marginTop = '0px';
+  const boxes = [...headerActions.children].filter(b => b.offsetParent).map(b => b.getBoundingClientRect());
+  if (!boxes.length) return;
+  const top = Math.min(...boxes.map(r => r.top));
+  const first = boxes.filter(r => r.top < top + Math.min(...boxes.map(b => b.height)));  // the first row
+  const rowH = Math.max(...first.map(r => r.bottom)) - top, titleH = headerTitle.getBoundingClientRect().height;
+  if (titleH > rowH) headerActions.style.marginTop = (titleH - rowH) / 2 + 'px';
+  else headerTitle.style.marginTop = (rowH - titleH) / 2 + 'px';
+  const extra = Math.max(0, menuHeader.getBoundingClientRect().height - Math.max(rowH, titleH));
+  document.documentElement.style.setProperty('--header-extra', extra + 'px');
+}
+new ResizeObserver(layoutHeader).observe(headerActions);
+function toggleSpeed() {
+  if (!growthOn) return;
+  setGrowSpeed(GROW_SPEEDS[(GROW_SPEEDS.indexOf(growSpeed) + 1) % GROW_SPEEDS.length]); saveState();
+}
+speedToggle.addEventListener('click', toggleSpeed);
+setGrowthOn(growthOn);  // the buttons show the saved choices
+// Weather (ui/menu.py WeatherList): the button opens a list of every kind; W goes to the next. Each fades in.
+const weatherToggle = document.getElementById('weatherToggle'), weatherList = document.getElementById('weatherList');
+const weatherOptions = WEATHER.kinds.map(kind => {
+  const option = document.createElement('div');
+  option.className = 'weather-option'; option.id = 'weather-' + kind;
+  option.setAttribute('role', 'option'); option.textContent = WEATHER.titles[kind];
+  option.addEventListener('click', () => { closeWeatherList(); setWeather(kind); saveState(); weatherToggle.focus({ preventScroll: true }); });
+  weatherList.appendChild(option);
+  return option;
+});
+let weatherActive = 0;
+function showWeatherActive(i) {
+  weatherActive = (i + weatherOptions.length) % weatherOptions.length;
+  weatherOptions.forEach((o, k) => o.classList.toggle('active', k === weatherActive));
+  weatherList.setAttribute('aria-activedescendant', weatherOptions[weatherActive].id);
+}
+function placeWeatherList() {
+  const r = weatherToggle.getBoundingClientRect();
+  weatherList.style.left = Math.max(8, r.right - weatherList.offsetWidth) + 'px'; weatherList.style.top = (r.bottom + 8) + 'px';
+}
+function openWeatherList() {
+  if (typeof closeLightList === 'function') closeLightList();
+  if (typeof closeSoilList === 'function') closeSoilList();
+  if (typeof closeTimeList === 'function') closeTimeList();
+  weatherList.hidden = false; weatherToggle.setAttribute('aria-expanded', 'true');
+  placeWeatherList(); showWeatherActive(WEATHER.kinds.indexOf(weather.kind)); weatherList.focus({ preventScroll: true });
+}
+function closeWeatherList() { weatherList.hidden = true; weatherToggle.setAttribute('aria-expanded', 'false'); }
+weatherToggle.addEventListener('click', e => { e.stopPropagation(); weatherList.hidden ? openWeatherList() : closeWeatherList(); });
+weatherList.addEventListener('keydown', e => {
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') showWeatherActive(weatherActive + (e.key === 'ArrowDown' ? 1 : -1));
+  else if (e.key === 'Enter' || e.key === ' ') weatherOptions[weatherActive].click();
+  else if (e.key === 'Escape') { closeWeatherList(); weatherToggle.focus(); }
+  else if (e.key !== 'Tab') return;
+  if (e.key === 'Tab') closeWeatherList(); else { e.preventDefault(); }
+  e.stopPropagation();
+});
+addEventListener('pointerdown', e => { if (!weatherList.hidden && !weatherList.contains(e.target) && e.target !== weatherToggle) closeWeatherList(); }, true);
+addEventListener('resize', () => { if (!weatherList.hidden) placeWeatherList(); });
+const nextWeather = () => WEATHER.kinds[(WEATHER.kinds.indexOf(weather.kind) + 1) % WEATHER.kinds.length];
+function setWeather(kind, atOnce = false) {  // atOnce: already there (the saved weather); its own wind comes back
+  windHeld = null;
+  if (atOnce) weather = weatherState(kind); else weather.kind = kind;
+  const title = WEATHER.titles[kind];
+  weatherToggle.textContent = 'Weather: ' + title;
+  weatherToggle.title = 'Choose the weather in the box (W: the next one)';
+  weatherOptions.forEach((o, k) => o.setAttribute('aria-selected', String(WEATHER.kinds[k] === kind)));
+  weatherToggle.setAttribute('aria-label', 'Weather. Currently ' + title.toLowerCase());
+  layoutHeader();
+}
+function cycleWeather() { setWeather(nextWeather()); saveState(); }
+setWeather(weather.kind, true);
+
+// The Soil list (ui/menu.py SOIL_CHOICES): each flower in its best soil, or every flower in one kind.
+const soilToggle = document.getElementById('soilToggle'), soilList = document.getElementById('soilList');
+const SOIL_CHOICES = ['best', ...Object.keys(SOIL_INFO.soils)];
+const soilTitle = k => k === 'best' ? 'Best for each flower' : SOIL_INFO.soils[k].name;
+const soilOptions = SOIL_CHOICES.map(k => {
+  const option = document.createElement('div');
+  option.className = 'weather-option'; option.id = 'soil-' + k;
+  option.setAttribute('role', 'option'); option.textContent = soilTitle(k);
+  option.addEventListener('click', () => { closeSoilList(); chooseSoil(k); saveState(); soilToggle.focus({ preventScroll: true }); });
+  soilList.appendChild(option);
+  return option;
+});
+let soilActive = 0;
+function showSoilActive(i) {
+  soilActive = (i + soilOptions.length) % soilOptions.length;
+  soilOptions.forEach((o, k) => o.classList.toggle('active', k === soilActive));
+  soilList.setAttribute('aria-activedescendant', soilOptions[soilActive].id);
+}
+function placeSoilList() {
+  const r = soilToggle.getBoundingClientRect();
+  soilList.style.left = Math.max(8, r.right - soilList.offsetWidth) + 'px'; soilList.style.top = (r.bottom + 8) + 'px';
+}
+function openSoilList() {
+  if (typeof closeLightList === 'function') closeLightList();
+  closeWeatherList();
+  if (typeof closeTimeList === 'function') closeTimeList();
+  soilList.hidden = false; soilToggle.setAttribute('aria-expanded', 'true');
+  placeSoilList(); showSoilActive(SOIL_CHOICES.indexOf(soilChoice)); soilList.focus({ preventScroll: true });
+}
+function closeSoilList() { soilList.hidden = true; soilToggle.setAttribute('aria-expanded', 'false'); }
+soilToggle.addEventListener('click', e => { e.stopPropagation(); soilList.hidden ? openSoilList() : closeSoilList(); });
+soilList.addEventListener('keydown', e => {
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') showSoilActive(soilActive + (e.key === 'ArrowDown' ? 1 : -1));
+  else if (e.key === 'Enter' || e.key === ' ') soilOptions[soilActive].click();
+  else if (e.key === 'Escape') { closeSoilList(); soilToggle.focus(); }
+  else if (e.key !== 'Tab') return;
+  if (e.key === 'Tab') closeSoilList(); else { e.preventDefault(); }
+  e.stopPropagation();
+});
+addEventListener('pointerdown', e => { if (!soilList.hidden && !soilList.contains(e.target) && e.target !== soilToggle) closeSoilList(); }, true);
+addEventListener('resize', () => { if (!soilList.hidden) placeSoilList(); });
+function chooseSoil(k) {
+  soilChoice = SOIL_CHOICES.includes(k) ? k : 'best';
+  const title = soilChoice === 'best' ? 'Best' : soilTitle(soilChoice);
+  soilToggle.textContent = 'Soil: ' + title;
+  soilOptions.forEach((o, i) => o.setAttribute('aria-selected', String(SOIL_CHOICES[i] === soilChoice)));
+  soilToggle.setAttribute('aria-label', 'Soil. Currently ' + soilTitle(soilChoice).toLowerCase());
+  flowerSoil.textContent = soilLine(FLOWERS[activeIndex] ? FLOWERS[activeIndex].type : flowerType);
+  resoil();
+  layoutHeader();
+}
+chooseSoil(savedState && SOIL_CHOICES.includes(savedState.soil) ? savedState.soil : 'best');
+if (savedState && typeof savedState.wind === 'number') windHeld = clamp(savedState.wind);
+
+// The Light button (ui/menu.py LightList): a list of the brightness (one ticked) and the lights (each
+// ticked on or off on its own, geometry/lighting.py); it stays open while you tick. I opens and closes it.
+const lightToggle = document.getElementById('lightToggle'), lightList = document.getElementById('lightList');
+const lightRows = [['head', 'Brightness'], ...LIGHTS.levels.map(k => ['level', k]), ['head', 'Lights'], ...LIGHTS.lights.map(k => ['light', k])];
+const lightOptions = [];
+for (const [what, key] of lightRows) {
+  const row = document.createElement('div');
+  if (what === 'head') { row.className = 'light-head'; row.textContent = key; row.setAttribute('role', 'presentation'); }
+  else {
+    row.className = 'light-option'; row.id = 'light-' + key;
+    row.setAttribute('role', what === 'level' ? 'menuitemradio' : 'menuitemcheckbox');
+    row.textContent = what === 'level' ? LIGHTS.levelTitles[key] : LIGHTS.titles[key];
+    row.addEventListener('click', () => {
+      if (what === 'level') lightLevel = key; else if (lightsOn.has(key)) lightsOn.delete(key); else lightsOn.add(key);
+      showLights(); saveState();
+      showLightActive(lightOptions.indexOf(row));
+    });
+    row.dataset.what = what; row.dataset.key = key;
+    lightOptions.push(row);
+  }
+  lightList.appendChild(row);
+}
+function lightSummary() {  // geometry/lighting.py summary
+  return lightsOn.size === 0 ? 'Off' : LIGHTS.levelTitles[lightLevel];
+}
+function showLights() {
+  for (const o of lightOptions)
+    o.setAttribute('aria-checked', String(o.dataset.what === 'level' ? o.dataset.key === lightLevel : lightsOn.has(o.dataset.key)));
+  const title = lightSummary();
+  lightToggle.textContent = 'Light: ' + title;
+  lightToggle.setAttribute('aria-label', 'Light. Currently ' + title.toLowerCase());
+  layoutHeader();
+}
+let lightActive = 0;
+function showLightActive(i) {
+  lightActive = (i + lightOptions.length) % lightOptions.length;
+  lightOptions.forEach((o, k) => o.classList.toggle('active', k === lightActive));
+  lightList.setAttribute('aria-activedescendant', lightOptions[lightActive].id);
+}
+function placeLightList() {
+  const r = lightToggle.getBoundingClientRect();
+  lightList.style.left = Math.max(8, r.right - lightList.offsetWidth) + 'px'; lightList.style.top = (r.bottom + 8) + 'px';
+}
+function openLightList() {
+  closeWeatherList(); closeSoilList(); closeTimeList();
+  lightList.hidden = false; lightToggle.setAttribute('aria-expanded', 'true');
+  placeLightList(); showLightActive(LIGHTS.levels.indexOf(lightLevel)); lightList.focus({ preventScroll: true });
+}
+function closeLightList() { lightList.hidden = true; lightToggle.setAttribute('aria-expanded', 'false'); }
+function toggleLightList() { lightList.hidden ? openLightList() : closeLightList(); }
+lightToggle.addEventListener('click', e => { e.stopPropagation(); toggleLightList(); });
+lightList.addEventListener('keydown', e => {
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') showLightActive(lightActive + (e.key === 'ArrowDown' ? 1 : -1));
+  else if (e.key === 'Enter' || e.key === ' ') lightOptions[lightActive].click();
+  else if (e.key === 'Escape' || e.key === 'i' || e.key === 'I') { closeLightList(); lightToggle.focus(); }
+  else if (e.key !== 'Tab') return;
+  if (e.key === 'Tab') closeLightList(); else { e.preventDefault(); }
+  e.stopPropagation();
+});
+addEventListener('pointerdown', e => { if (!lightList.hidden && !lightList.contains(e.target) && e.target !== lightToggle) closeLightList(); }, true);
+addEventListener('resize', () => { if (!lightList.hidden) placeLightList(); });
+if (savedState && Array.isArray(savedState.lights) && LIGHTS.levels.includes(savedState.brightness)) {
+  lightsOn = new Set(savedState.lights.filter(k => LIGHTS.lights.includes(k))); lightLevel = savedState.brightness;
+  if (savedState.lights.includes('night') && !savedState.time) savedState.time = 'night';   // (Night was a light before)
+}
+showLights();
+
+// The Time button (ui/menu.py time_list): dawn, day, dusk or night; T goes to the next. Each eases in.
+const timeToggle = document.getElementById('timeToggle'), timeList = document.getElementById('timeList');
+const timeOptions = LIGHTS.times.map(k => {
+  const option = document.createElement('div');
+  option.className = 'weather-option'; option.id = 'time-' + k;
+  option.setAttribute('role', 'option'); option.textContent = LIGHTS.timeTitles[k];
+  option.addEventListener('click', () => { closeTimeList(); setTimeOfDay(k); saveState(); timeToggle.focus({ preventScroll: true }); });
+  timeList.appendChild(option);
+  return option;
+});
+let timeActive = 0;
+function showTimeActive(i) {
+  timeActive = (i + timeOptions.length) % timeOptions.length;
+  timeOptions.forEach((o, k) => o.classList.toggle('active', k === timeActive));
+  timeList.setAttribute('aria-activedescendant', timeOptions[timeActive].id);
+}
+function placeTimeList() {
+  const r = timeToggle.getBoundingClientRect();
+  timeList.style.left = Math.max(8, r.right - timeList.offsetWidth) + 'px'; timeList.style.top = (r.bottom + 8) + 'px';
+}
+function openTimeList() {
+  closeLightList(); closeWeatherList(); closeSoilList();
+  timeList.hidden = false; timeToggle.setAttribute('aria-expanded', 'true');
+  placeTimeList(); showTimeActive(LIGHTS.times.indexOf(timeOfDay)); timeList.focus({ preventScroll: true });
+}
+function closeTimeList() { timeList.hidden = true; timeToggle.setAttribute('aria-expanded', 'false'); }
+timeToggle.addEventListener('click', e => { e.stopPropagation(); timeList.hidden ? openTimeList() : closeTimeList(); });
+timeList.addEventListener('keydown', e => {
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') showTimeActive(timeActive + (e.key === 'ArrowDown' ? 1 : -1));
+  else if (e.key === 'Enter' || e.key === ' ') timeOptions[timeActive].click();
+  else if (e.key === 'Escape') { closeTimeList(); timeToggle.focus(); }
+  else if (e.key !== 'Tab') return;
+  if (e.key === 'Tab') closeTimeList(); else { e.preventDefault(); }
+  e.stopPropagation();
+});
+addEventListener('pointerdown', e => { if (!timeList.hidden && !timeList.contains(e.target) && e.target !== timeToggle) closeTimeList(); }, true);
+addEventListener('resize', () => { if (!timeList.hidden) placeTimeList(); });
+function setTimeOfDay(k, atOnce = false) {  // the light eases over and the sun crosses the box (atOnce: already there)
+  timeOfDay = LIGHTS.times.includes(k) ? k : LIGHTS.defaultTime;
+  if (atOnce) look = structuredClone(LIGHTS.looks[timeOfDay]);
+  const title = LIGHTS.timeTitles[timeOfDay];
+  timeToggle.textContent = 'Time: ' + title;
+  timeOptions.forEach((o, i) => o.setAttribute('aria-selected', String(LIGHTS.times[i] === timeOfDay)));
+  timeToggle.setAttribute('aria-label', 'Time of day. Currently ' + title.toLowerCase());
+  layoutHeader();
+}
+function cycleTime() { setTimeOfDay(LIGHTS.times[(LIGHTS.times.indexOf(timeOfDay) + 1) % LIGHTS.times.length]); saveState(); }
+setTimeOfDay(savedState && LIGHTS.times.includes(savedState.time) ? savedState.time : LIGHTS.defaultTime, true);
+
+// The growth slider (ui/growth_bar.py, ui/window.py growing_layer): the plant's growth clock from just
+// planted to fully grown, with its stages (geometry/growth.py stages). Dragging it moves the growth to any
+// moment, backward too; the plant stands still while it is held, then carries on (unless paused). It works on
+// the plant growing in place during a change and on the one on screen; greyed out while Growth is off and
+// while the old bouquet is blowing away. Keys (when it has focus): Left/Right (Shift: 1 s), Home/End.
+const growthBar = document.getElementById('growthBar');
+layoutConditions();  // the conditions panel beside it, or above it (again whenever either changes size)
+if (window.ResizeObserver) new ResizeObserver(layoutConditions).observe(growthBar);
+const gbTrack = growthBar.querySelector('.gb-track'), gbFill = growthBar.querySelector('.gb-fill');
+const gbKnob = growthBar.querySelector('.gb-knob'), gbTicks = growthBar.querySelector('.gb-ticks');
+const gbTime = growthBar.querySelector('.gb-time');
+const GROWTH_STEP = 0.25;
+let scrubbing = false, gbPointer = null;
+const gb = { growth: null, end: 1, value: -1, active: null, stages: [] };
+function growingLayer() {
+  if (change) return inc && inc.whole && inc.growClock !== null ? inc : null;
+  return cur;
+}
+function growthBarTop() {  // (hidden, as in Flower Sim: nothing to keep above; ui/window.py checks isVisible too)
+  const r = growthBar.getBoundingClientRect();
+  return r.height > 0 ? r.top - 4 : Infinity;
+}
+function setGrowthStages(growth) {
+  gb.growth = growth;
+  gb.end = Math.max(growth && growth.end || 1, 0.1);
+  gbTicks.textContent = '';
+  gb.stages = (growth ? growth.stages : []).map(([name, start]) => {
+    const tick = document.createElement('div'); tick.className = 'gb-tick'; tick.style.left = (100 * start / gb.end) + '%';
+    const label = document.createElement('div'); label.className = 'gb-stage'; label.textContent = name; label.style.left = tick.style.left;
+    gbTicks.append(tick, label);
+    return { start, tick, label };
+  });
+  // A name that would run into the one before is left out (like the app).
+  let lastRight = -1e9;
+  for (const s of gb.stages) {
+    const r = s.label.getBoundingClientRect();
+    s.label.style.visibility = r.left > lastRight + 6 ? 'visible' : 'hidden';
+    if (r.left > lastRight + 6) lastRight = r.right;
+  }
+  growthBar.setAttribute('aria-valuemax', gb.end.toFixed(1));
+  gb.value = -1;
+}
+function showGrowthValue(value) {
+  value = clamp(value, 0, gb.end);
+  if (Math.abs(value - gb.value) < 0.005) return;
+  gb.value = value;
+  const pc = (100 * value / gb.end) + '%';
+  gbFill.style.width = pc; gbKnob.style.left = pc;
+  gbTime.textContent = value.toFixed(1) + ' / ' + gb.end.toFixed(1) + ' s';
+  for (const s of gb.stages) { const on = value >= s.start; s.tick.classList.toggle('reached', on); s.label.classList.toggle('reached', on); }
+  growthBar.setAttribute('aria-valuenow', value.toFixed(1));
+  growthBar.setAttribute('aria-valuetext', value.toFixed(1) + ' of ' + gb.end.toFixed(1) + ' seconds');
+}
+function setGrowthBarActive(active) {
+  if (active === gb.active) return;
+  gb.active = active;
+  if (!active && scrubbing) endScrub();
+  growthBar.setAttribute('aria-disabled', String(!active));
+  growthBar.title = active ? 'Drag to see the plant at any moment of its growth' : 'Growth (turn Growth on to use it)';
+}
+function updateGrowthBar() {
+  const layer = growingLayer();
+  if (!layer) { setGrowthBarActive(false); return; }
+  if (layer.growth && layer.growth !== gb.growth) setGrowthStages(layer.growth);
+  setGrowthBarActive(layer.whole && growthOn);
+  showGrowthValue(layer.whole ? (layer.growClock === null ? 0 : layer.growClock) : gb.end);
+}
+function scrubTo(seconds) {  // the plant shows itself at that moment of its growth
+  const layer = growingLayer();
+  if (layer && layer.whole && growthOn) { layer.growClock = clamp(seconds, 0, gb.end); showGrowthValue(layer.growClock); }
+}
+function trackSeconds(clientX) {
+  const r = gbTrack.getBoundingClientRect();
+  return clamp((clientX - r.left) / Math.max(r.width, 1)) * gb.end;
+}
+function endScrub() {
+  scrubbing = false;
+  growthBar.classList.remove('dragging');
+  if (gbPointer !== null) { try { growthBar.releasePointerCapture(gbPointer); } catch (e) { /* already released */ } }
+  gbPointer = null;
+}
+growthBar.addEventListener('pointerdown', e => {
+  e.stopPropagation();  // not a Drag 360 turn
+  if (!gb.active || e.button !== 0) return;
+  scrubbing = true; gbPointer = e.pointerId;
+  growthBar.setPointerCapture(e.pointerId);
+  growthBar.classList.add('dragging');
+  scrubTo(trackSeconds(e.clientX));
+  e.preventDefault();
+});
+growthBar.addEventListener('pointermove', e => { if (scrubbing && e.pointerId === gbPointer) scrubTo(trackSeconds(e.clientX)); });
+growthBar.addEventListener('pointerup', e => { if (e.pointerId === gbPointer) endScrub(); });
+growthBar.addEventListener('pointercancel', e => { if (e.pointerId === gbPointer) endScrub(); });
+growthBar.addEventListener('keydown', e => {
+  if (!gb.active) return;
+  const step = e.shiftKey ? 1 : GROWTH_STEP;
+  const target = { ArrowLeft: gb.value - step, ArrowRight: gb.value + step, Home: 0, End: gb.end }[e.key];
+  if (target === undefined) return;
+  scrubTo(target);
+  e.preventDefault(); e.stopPropagation();
+});
+
+function setLabelScene(layer) {
+  closeCard(false);
+  const L = labelView;
+  L.layer = layer; L.labels = layer.labels || [];
+  labelButtons.replaceChildren(); labelArrows.replaceChildren();
+  L.hover = null;
+  L.buttons = L.labels.map((label, i) => {
+    const button = document.createElement('button');
+    button.type = 'button'; button.className = 'part-label'; button.textContent = label.title;
+    button.setAttribute('aria-expanded', 'false'); button.setAttribute('aria-controls', 'partCard');
+    button.addEventListener('click', () => labelView.open === i ? closeCard(false) : openCard(i));
+    // Hovered (or focused with the keyboard): its part lights up in the flower.
+    const enter = () => { labelView.hover = i; }, leave = () => { if (labelView.hover === i) labelView.hover = null; };
+    button.addEventListener('pointerenter', enter); button.addEventListener('pointerleave', leave);
+    button.addEventListener('focus', () => { if (button.matches(':focus-visible')) enter(); });  // keyboard focus, not a click's
+    button.addEventListener('blur', leave);
+    labelButtons.appendChild(button);
+    return button;
+  });
+  const path = cls => {
+    const el = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    if (cls) el.setAttribute('class', cls);
+    labelArrows.appendChild(el);
+    return el;
+  };
+  L.glows = L.labels.map(() => path('glow'));   // the lines' soft glow, under the lines
+  L.arrows = L.labels.map(() => path(''));
+  L.sizes = L.buttons.map(b => [b.offsetWidth, b.offsetHeight]);
+  L.chosen = L.labels.map(() => 0); L.pos = L.labels.map(() => null); L.alpha = L.labels.map(() => 0);
+  L.symptoms = null; symptomKey = '';
+  updateSymptomLabels();
+}
+
+// A stressed plant's labels say what it shows (geometry/symptoms.py symptom_card): "Leaf" becomes "Yellowing leaf".
+function symptomCard(part) {
+  const cards = COND.cards[part];
+  if (!cards) return null;
+  let best = null;
+  for (const name of COND.stresses) {
+    const v = conditions.stress[name];
+    if (cards[name] && v >= COND.shows && (!best || v > best[0])) best = [v, name];
+  }
+  if (!best) return null;
+  const n = conditions.needs, flower = FLOWERS.find(f => f.type === n.type);
+  const note = `${flower ? flower.title : n.type}: happiest at ${n.water[0].toFixed(0)}\u2013${n.water[1].toFixed(0)} % water, ${n.temp[0].toFixed(0)}\u2013${n.temp[1].toFixed(0)} \u00b0C and ${n.feed[0].toFixed(0)}\u2013${n.feed[1].toFixed(0)} food.`;
+  return [cards[best[1]][0], cards[best[1]][1], note];
+}
+const cardOf = i => labelView.symptoms && labelView.symptoms[i] || [labelView.labels[i].title, labelView.labels[i].text, labelView.labels[i].note];
+let symptomKey = '';
+function updateSymptomLabels() {  // only when what they say changes
+  const L = labelView;
+  if (!L.buttons || !L.labels.length) return;
+  const cards = L.labels.map(label => symptomCard(label.part));
+  const key = cards.map(c => c ? c[0] + c[2] : '').join('|');
+  if (key === symptomKey && L.symptoms && L.symptoms.length === cards.length) return;
+  symptomKey = key; L.symptoms = cards;
+  L.buttons.forEach((button, i) => { button.textContent = cardOf(i)[0]; button.classList.toggle('symptom', !!cards[i]); });
+  L.sizes = L.buttons.map(b => [b.offsetWidth, b.offsetHeight]);
+  if (L.open !== null) showCard(L.open);
+}
+function showCard(i) {
+  const [title, text, note] = cardOf(i);
+  document.getElementById('partCardTitle').textContent = title;
+  document.getElementById('partCardText').textContent = text;
+  document.getElementById('partCardNote').textContent = note || '';
+}
+
+function openCard(i) {
+  const L = labelView, label = L.labels[i];
+  if (L.open !== null && L.buttons[L.open]) L.buttons[L.open].setAttribute('aria-expanded', 'false');
+  L.open = i;
+  L.buttons[i].setAttribute('aria-expanded', 'true');
+  showCard(i);
+  partCard.hidden = false;
+}
+function closeCard(refocus) {
+  const L = labelView;
+  if (L.open === null) return;
+  const button = L.buttons[L.open];
+  if (button) { button.setAttribute('aria-expanded', 'false'); if (refocus) button.focus(); }
+  L.open = null;
+  partCard.hidden = true;
+}
+document.getElementById('partCardClose').addEventListener('click', () => closeCard(true));
+
+function smooth01(a, b, x) { const t = Math.min(Math.max((x - a) / (b - a), 0), 1); return t * t * (3 - 2 * t); }
+function flowAt(x, y, z, t) {  // render/motion.py flow
+  return [Math.sin(y * 1.9 + t * 0.55) + 0.6 * Math.sin(z * 3.1 + x * 1.3 + t * 0.37),
+          Math.sin(x * 2.2 + t * 0.47 + 1.7) + 0.6 * Math.sin(z * 2.7 - t * 0.41 + y * 0.9),
+          Math.sin(x * 2.9 + y * 1.1 + t * 0.43) + 0.6 * Math.sin(y * 2.5 - t * 0.52)];
+}
+function openAnchor(a, grown) {  // render/motion.py open_up: an anchor on a bud or leaf still opening
+  if (a.length < 11 || !isFinite(grown)) return a;
+  let ax = a[8], ay = a[9], az = a[10];
+  const kind = Math.hypot(ax, ay, az);
+  if (kind < 0.5) return a;
+  ax /= kind; ay /= kind; az /= kind;
+  const head = kind < 1.5, px = a[5], py = a[6], pz = a[7];
+  const o = Math.min(Math.max((grown - a[4]) / (head ? OPEN.headOpen : OPEN.leafOpen), 0), 1);
+  const dx = a[0] - px, dy = a[1] - py, dz = a[2] - pz, h = dx * ax + dy * ay + dz * az;
+  const rx = dx - h * ax, ry = dy - h * ay, rz = dz - h * az;
+  let s, along, across;
+  if (head) {
+    s = OPEN.budSize + (1 - OPEN.budSize) * smooth01(0, 0.6, o);
+    const u = smooth01(0.3, 1, o);
+    along = h + (1 - u) * OPEN.budLift * Math.hypot(rx, ry, rz); across = OPEN.budClosed + (1 - OPEN.budClosed) * u;
+  } else {
+    s = OPEN.leafSize + (1 - OPEN.leafSize) * smooth01(0, 1, o);
+    along = h; across = OPEN.leafFold + (1 - OPEN.leafFold) * smooth01(0.2, 1, o);
+  }
+  return [px + s * (ax * along + rx * across), py + s * (ay * along + ry * across), pz + s * (az * along + rz * across), a[3]];
+}
+// Flower Sim (geometry/sim.py): the plant on screen's look, (decline, rest, poor bloom), 0 in the Garden
+// (vitality), and the growth clock that shows its growth (grow_clock: the first flower open at BLOOM).
+let vital = [0, 0, 0];
+function simGrowClock(growth, stages, bloom = 0.9, headOpen = 1.8) {
+  const flower = (stages.stages.find(s => s[0] === 'Flower') || [])[1];
+  const opened = flower === undefined ? stages.end * bloom : Math.min(stages.end, flower + headOpen);
+  return growth <= bloom ? opened * growth / bloom : opened + (stages.end - opened) * (growth - bloom) / (1 - bloom);
+}
+// --- Flower Sim (ui/window.py, ui/sim_panel.py): a run of a scenario (web/sim.js) in place of the Garden's own
+// growth, weather and conditions. The Flower Sim button (S) switches; the header's title says which is on.
+let sim = null, simWaiting = null, simSpeed = 1, simReplayLog = null;
+const simToggle = document.getElementById('simToggle'), simPanel = document.getElementById('simPanel');
+const SIM_COLORS = { thriving: '#9fd89f', stable: '#9fd89f', recovering: '#a9d8e8', stressed: '#f3b4c3',
+                     dormant: '#b7c3d6', wilting: '#f0b37a', dead: '#c98a8a' };
+const simEl = {}, simShown = new Map();
+// Hints (sim.py hint): on in Sandbox, off elsewhere, until the Hints switch changes a mode's; kept across visits,
+// with whether the How to play card was seen (shown once, then by the ? button).
+const SIM_PREFS = 'flower-sim-prefs';
+const simStore = (() => { try { return window.localStorage; } catch (e) { return null; } })();
+const simPrefs = (() => { try { return JSON.parse(simStore.getItem(SIM_PREFS)) || {}; } catch (e) { return {}; } })();
+function saveSimPrefs() { try { simStore.setItem(SIM_PREFS, JSON.stringify(simPrefs)); } catch (e) { /* none in some previews */ } }
+const hintsOn = (m = simMode) => simPrefs.hints && typeof simPrefs.hints[m] === 'boolean' ? simPrefs.hints[m] : m === 'sandbox';
+function toggleHints() { simPrefs.hints = { ...(simPrefs.hints || {}), [simMode]: !hintsOn() }; saveSimPrefs(); }
+// Autoplay (geometry/sim.py Sim.auto): the careful player makes the moves, and a new run starts AUTO_NEXT s after one ends.
+const autoplayOn = () => simPrefs.autoplay === true;
+function toggleAutoplay() { simPrefs.autoplay = !autoplayOn(); saveSimPrefs(); }
+let autoFor = null, autoWait = 0, autoNextIn = null;
+function simButton(text, title, onClick) {
+  const b = document.createElement('button');
+  b.type = 'button'; b.textContent = text; b.title = title; b.setAttribute('aria-description', title);
+  b.addEventListener('click', onClick);
+  return b;
+}
+function simRow(...children) { const row = document.createElement('div'); row.className = 'sim-row'; row.append(...children); return row; }
+function simText(tag, cls = '') { const el = document.createElement(tag); if (cls) el.className = cls; return el; }
+const simBar = simText('div'), simModes = document.getElementById('simModes');
+const simPop = document.getElementById('simPop');
+function simIcon(ch) { const s = simText('span', 'sim-ico'); s.textContent = ch; s.setAttribute('aria-hidden', 'true'); return s; }
+function simBarRow(title, tip, knob, cls = '') {  // a label, a bar (with the green band) and a value
+  const row = simText('div', 'sim-bar-row' + cls), bar = simText('div', 'sim-bar');
+  const band = simText('i', 'band'), fill = simText('i', knob ? 'knob' : 'fill');
+  const label = simText('span'), value = simText('output');
+  label.textContent = title; if (tip) row.title = tip;
+  bar.append(band, fill); row.append(label, bar, value);
+  return { row, bar, band, fill, value };
+}
+(function buildSimPanel() {  // ui/sim_panel.py: the mode bar, the dock (left | middle or the result | right), the hint
+  const D = SIM_DATA;
+  simEl.modeButton = simButton('Rescue ▾', 'Choose the mode', toggleSimModes);
+  simEl.modeButton.setAttribute('aria-haspopup', 'true'); simEl.modeButton.setAttribute('aria-expanded', 'false');
+  simEl.seed = simText('span', 'dim');
+  simEl.goal = simText('p', 'small');
+  simBar.append(simEl.modeButton, simEl.seed, simEl.goal);
+  simEl.modes = {};
+  for (const m of D.MODE_ORDER) {
+    const b = simButton('', D.GOALS[m], () => { closeSimModes(); startSim(m); }), small = simText('small');
+    small.textContent = D.MODE_BLURBS[m];
+    b.append(D.MODES[m].title, small); b.setAttribute('aria-label', D.MODES[m].title);
+    simEl.modes[m] = b; simModes.append(b);
+  }
+  simModes.addEventListener('keydown', e => { if (e.key === 'Escape') { closeSimModes(); simEl.modeButton.focus(); e.stopPropagation(); } });
+  addEventListener('pointerdown', e => { if (!simModes.hidden && !e.target.closest('#simModes, #simBar')) closeSimModes(); });
+
+  const left = simText('div', 'dock-left');
+  simEl.state = simText('strong', 'grow'); simEl.state.id = 'simState'; simEl.state.setAttribute('role', 'status');
+  simEl.timer = simText('span'); simEl.timer.id = 'simTimer';
+  left.append(simRow(simEl.state, simEl.timer));
+  simEl.bars = {};
+  for (const [key, title, tip] of [
+      ['health', 'Health', 'The plant\'s health, 0 to 100. Stress lowers it; at ease it heals.'],
+      ['roots', 'Roots', 'Root health. Soggy soil rots the roots, very dry soil withers them. Poor roots heal slowly and let stress do more harm.'],
+      ['growth', 'Growth', 'Seed to full bloom. A weak or stressed plant grows slowly; a dormant or dead one not at all.']]) {
+    const b = simBarRow(title, tip, false, key === 'health' ? '' : ' more');
+    left.append(b.row); simEl.bars[key] = b;
+  }
+
+  const mid = simEl.mid = simText('div', 'dock-mid'), readings = simText('div', 'sim-readings');
+  simEl.readings = {};
+  for (const [key, icon, tip] of [
+      ['water', '💧', 'The soil\'s moisture. Hover: what suits this flower.'],
+      ['temp', '🌡️', 'The temperature. Hover: what suits this flower.'],
+      ['food', '🌱', 'The soil\'s nutrients. Hover: what suits this flower. Rain washes them out; the plant eats them as it grows.']]) {
+    const r = simText('span', 'sim-reading'), v = simText('span', 'v');
+    r.tabIndex = 0; r.setAttribute('aria-description', tip);
+    r.append(simIcon(icon), ' ', v);
+    r.addEventListener('pointerenter', () => showSimPop(key)); r.addEventListener('pointerleave', hideSimPop);
+    r.addEventListener('focus', () => showSimPop(key)); r.addEventListener('blur', hideSimPop);
+    simEl.readings[key] = { r, v, data: null };
+    readings.append(r);
+  }
+  simEl.weather = simText('span'); simEl.symptoms = simText('span');
+  readings.append(simEl.weather, simEl.symptoms);
+  const actions = simText('div', 'sim-actions');
+  simEl.actions = {};
+  for (const k of D.RESOURCES) {
+    const b = simButton('', D.TOOLTIPS[k], () => simAction(k)), count = simText('span', 'n');
+    b.classList.add('round'); b.setAttribute('aria-label', D.RESOURCE_TITLES[k]); b.removeAttribute('title');
+    simCardEvents(b, k);
+    b.append(simIcon(D.RESOURCE_ICONS[k]), count);
+    simEl.actions[k] = { b, count }; actions.append(b);
+  }
+  simEl.effects = simText('p', 'small');
+  mid.append(readings, actions, simEl.effects);
+
+  const over = simEl.over = simText('div', 'dock-over'); over.hidden = true;
+  simEl.result = simText('p'); simEl.result.id = 'simResult'; simEl.result.setAttribute('role', 'status');
+  simEl.detail = simText('p', 'dim'); simEl.nextRun = simText('p', 'small');
+  const again = simRow(simButton('Again', 'Start this scenario again from the beginning', resetSim),
+                       simButton('Replay', 'Watch this run again, with your actions', replaySim),
+                       simButton('New seed', 'Another scenario: a random mode, flower, start and forecast', newSeed));
+  again.lastChild.classList.add('hint');
+  over.append(simEl.result, simEl.detail, again, simEl.nextRun);
+
+  const right = simText('div', 'dock-right');
+  simEl.pause = simButton('Pause', 'Pause or resume the simulation (Space)', () => { paused = !paused; });
+  simEl.speed = simButton('1×', 'Simulation speed: 1×, 2× or 4×', () => {
+    const i = D.SPEEDS.indexOf(simSpeed); simSpeed = D.SPEEDS[(i + 1) % D.SPEEDS.length];
+  });
+  simEl.autoplay = simButton('Autoplay', 'Autoplay: a careful player makes the moves, and starts a new run when one ends. Your own clicks still count (A)', toggleAutoplay);
+  simEl.hints = simButton('Hints', 'Hints: advice on which action to use and when, for new players. A win with hints on says so.', toggleHints);
+  simEl.help = simButton('?', 'How to play', openSimHelp); simEl.help.setAttribute('aria-label', 'How to play');
+  right.append(simEl.pause, simEl.speed, simButton('Reset', 'Start this scenario again from the beginning', resetSim),
+               simButton('Replay', 'Watch this run again, with your actions', replaySim), simEl.autoplay, simEl.hints, simEl.help,
+               simButton('New seed', 'Another scenario: a random mode (Rescue, Growth or Survival; Sandbox stays Sandbox), flower, start and forecast', newSeed));
+  simBar.id = 'simBar'; simBar.setAttribute('aria-label', 'Mode, seed and goal');
+  simPanel.append(simBar, left, mid, over, right);
+  simEl.hint = document.getElementById('simHint');
+  simEl.pop = simBarRow('', '', true);
+  simEl.popTitle = simText('p', 'small');
+  simPop.append(simEl.popTitle, simEl.pop.bar);
+  if (window.ResizeObserver) new ResizeObserver(() => layoutSim()).observe(simPanel);
+})();
+// An action's card (ui/sim_panel.py show_card): its name, what it does, its state now, and Suggested now.
+// Hover or keyboard focus shows it; on a touch screen a long press does, without using the action.
+const simCard = document.getElementById('simCard');
+let simCardFor = null, simCardKey = '', simPress = null, simPressShown = false, simCardTimer = null;
+function simCardEvents(b, k) {
+  b.addEventListener('pointerenter', e => { if (e.pointerType !== 'touch') showSimCard(k); });
+  b.addEventListener('pointerleave', e => { if (e.pointerType !== 'touch' && document.activeElement !== b) hideSimCard(k); });
+  b.addEventListener('focus', () => { if (b.matches(':focus-visible')) showSimCard(k); });
+  b.addEventListener('blur', () => hideSimCard(k));
+  b.addEventListener('pointerdown', e => {
+    if (e.pointerType !== 'touch') return;
+    simPressShown = false; clearTimeout(simPress);
+    simPress = setTimeout(() => { simPressShown = true; showSimCard(k); }, 500);
+  });
+  const release = () => {
+    clearTimeout(simPress);
+    if (simPressShown) { clearTimeout(simCardTimer); simCardTimer = setTimeout(() => hideSimCard(k), 1500); }
+  };
+  b.addEventListener('pointerup', release); b.addEventListener('pointercancel', release);
+  b.addEventListener('click', e => { if (simPressShown) { simPressShown = false; e.stopImmediatePropagation(); e.preventDefault(); } }, true);
+  b.addEventListener('contextmenu', e => e.preventDefault());
+}
+function showSimCard(k) { clearTimeout(simCardTimer); simCardFor = k; simCardKey = ''; simCard.hidden = false; fillSimCard(); }
+function hideSimCard(k) { if (k === undefined || simCardFor === k) { simCardFor = null; simCard.hidden = true; } }
+function simActionState(s, k) {  // its state now: [words, colour] (ui/sim_panel.py _action_state)
+  const left = s.charges[k], refill = !s.unlimited && left < s.maxCharges[k] ? ` · +1 in ${s.refillIn[k].toFixed(0)} s` : '';
+  const on = s.active[k] || 0;
+  if (s.replaying) return ['Replaying your run: actions are off', 'rgba(255,255,255,.62)'];
+  if (k === 'stake' && s.staked) return ['Staked for the rest of the run', '#9fd89f'];
+  if (s.result !== null) return ['The run is over', 'rgba(255,255,255,.62)'];
+  if (on > 0) return [`On: ${on.toFixed(0)} s left` + (s.unlimited ? ' · unlimited' : ` · ${left} left`), '#9fd89f'];
+  if (s.unlimited) return ['Unlimited in Sandbox', '#f5f5f5'];
+  if (left > 0) return [`${left} left${refill}`, '#f5f5f5'];
+  return [`None left${refill}`, '#f3b4c3'];
+}
+function fillSimCard() {
+  if (!simCardFor) return;
+  const D = SIM_DATA, k = simCardFor, a = simEl.actions[k];
+  const [state, color] = sim ? simActionState(sim, k) : ['', '#f5f5f5'];
+  const suggested = a.b.classList.contains('hint'), key = [k, state, color, suggested].join('|');
+  if (key === simCardKey) return;
+  simCardKey = key;
+  const [title, body, line, hint] = simCard.children, words = D.TOOLTIPS[k].split(': ').slice(1).join(': ');
+  title.textContent = ''; title.append(simIcon(D.RESOURCE_ICONS[k]), '\u00a0 ' + D.RESOURCE_TITLES[k]);
+  body.textContent = words[0].toUpperCase() + words.slice(1);
+  line.textContent = state; line.style.color = color; line.hidden = !state;
+  hint.hidden = !suggested;
+  const r = a.b.getBoundingClientRect();   // above the button, inside the window
+  simCard.style.left = clamp((r.left + r.right) / 2 - simCard.offsetWidth / 2, 4, innerWidth - simCard.offsetWidth - 4) + 'px';
+  simCard.style.top = Math.max(r.top - simCard.offsetHeight - 10, 4) + 'px';
+}
+function toggleSimModes() {
+  simModes.hidden = !simModes.hidden;
+  simEl.modeButton.setAttribute('aria-expanded', String(!simModes.hidden));
+  if (!simModes.hidden) { layoutSim(); (simEl.modes[simMode] || simModes.firstChild).focus({ preventScroll: true }); }
+}
+function closeSimModes() { simModes.hidden = true; simEl.modeButton.setAttribute('aria-expanded', 'false'); }
+let simPopFor = null;
+function fillSimPop() {
+  const d = simPopFor && simEl.readings[simPopFor].data;
+  if (!d) return;
+  setSimText(simEl.popTitle, d[0]);
+  const k = [simPc(d[1]), d[2].map(simPc).join()].join('|'), p = simEl.pop;
+  if (simShown.get(p) === k) return;
+  simShown.set(p, k);
+  p.fill.style.left = simPc(d[1]); p.band.style.left = simPc(d[2][0]); p.band.style.width = simPc(d[2][1] - d[2][0]);
+}
+function placeSimPop() {
+  if (!simPopFor) return;
+  const r = simEl.readings[simPopFor].r.getBoundingClientRect();
+  simPop.style.left = clamp((r.left + r.right) / 2 - simPop.offsetWidth / 2, 4, innerWidth - simPop.offsetWidth - 4) + 'px';
+  simPop.style.top = r.top - simPop.offsetHeight - 8 + 'px';
+}
+function showSimPop(key) { simPopFor = key; fillSimPop(); simPop.hidden = !simEl.readings[key].data; placeSimPop(); }
+function hideSimPop() { simPopFor = null; simPop.hidden = true; }
+// Where the mode list and hint go, and how much of the window the dock takes (the view fits above it: simReserve).
+let simReserve = 0;
+function layoutSim() {
+  if (play !== 'sim') { simReserve = 0; return; }
+  const dock = simPanel.getBoundingClientRect(), button = simEl.modeButton.getBoundingClientRect();
+  simModes.style.left = Math.min(button.left, innerWidth - simModes.offsetWidth - 4) + 'px';   // upward, above the dock
+  simModes.style.top = 'auto'; simModes.style.bottom = innerHeight - dock.top + 6 + 'px';
+  simEl.hint.style.bottom = innerHeight - dock.top + 10 + 'px';
+  simReserve = Math.round(1000 * Math.min((innerHeight - dock.top + 8) / innerHeight, 0.45)) / 1000;
+  placeSimPop();
+}
+addEventListener('resize', layoutSim);
+const simHelp = document.getElementById('simHelp');
+(function buildSimHelp() {
+  const title = simText('h2'); title.id = 'simHelpTitle'; title.textContent = SIM_DATA.HELP_TITLE;
+  const list = simText('ul');
+  for (const line of SIM_DATA.HELP_LINES) { const li = simText('li'); li.textContent = line; list.append(li); }
+  simEl.helpOk = simButton('Got it', 'Close', closeSimHelp);
+  simHelp.append(title, list, simRow(simEl.helpOk));
+  simHelp.addEventListener('keydown', e => { if (e.key === 'Escape') { closeSimHelp(); e.stopPropagation(); } });
+})();
+function openSimHelp() { simHelp.hidden = false; simEl.helpOk.focus({ preventScroll: true }); }
+function closeSimHelp() { if (simHelp.hidden) return; simHelp.hidden = true; simPrefs.helpSeen = true; saveSimPrefs(); }
+function setSimText(el, text, color) {  // only when it changes
+  const key = text + '|' + (color || '');
+  if (simShown.get(el) === key) return;
+  simShown.set(el, key); el.textContent = text;
+  if (color !== undefined) el.style.color = color;
+}
+const simClock = s => { s = Math.max(0, Math.floor(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+const simPc = v => (100 * clamp(v)).toFixed(1) + '%';
+function setSimBar(key, value, color, band, text) {
+  const b = simEl.bars[key], k = [simPc(value), color, band ? band.map(simPc).join() : '', text].join('|');  // Health, Roots, Growth
+  if (simShown.get(b) === k) return;
+  simShown.set(b, k);
+  if (b.fill.className === 'knob') b.fill.style.left = simPc(value); else b.fill.style.width = simPc(value);
+  b.fill.style.background = color;
+  b.band.style.display = band ? '' : 'none';
+  if (band) { b.band.style.left = simPc(band[0]); b.band.style.width = simPc(band[1] - band[0]); }
+  b.value.textContent = text;
+}
+function showSimPanel(stage) {
+  const D = SIM_DATA, C = D.cond, s = sim;
+  for (const [m, b] of Object.entries(simEl.modes)) b.setAttribute('aria-pressed', String(m === (s ? s.mode : simMode)));
+  setSimText(simEl.modeButton, D.MODES[s ? s.mode : simMode].title + '  ▾');
+  const hints = hintsOn();
+  simEl.hints.setAttribute('aria-pressed', String(hints));
+  const auto = autoplayOn();
+  simEl.autoplay.setAttribute('aria-pressed', String(auto));
+  let advice = s && (hints || auto) && s.result === null && !s.replaying ? SIM.hint(s) : null;
+  if (auto && advice) {  // what it just did and why (for a few seconds), else what it waits for
+    const said = s.said && s.time - s.said[2] < 6 ? s.said : null;
+    advice = said ? [s.time - said[2] < 1.5 ? said[0] : null, said[1]] : [null, advice[1]];
+  }
+  if (advice) setSimText(simEl.hint, (auto ? 'Autoplay: ' : 'Hint: ') + advice[1]);
+  simEl.hint.hidden = !advice;
+  for (const [k, a] of Object.entries(simEl.actions)) a.b.classList.toggle('hint', !!advice && advice[0] === k);
+  if (!s) {
+    setSimText(simEl.seed, simWaiting ? 'Seed ' + simWaiting.seed : '');
+    setSimText(simEl.goal, D.GOALS[simMode]);
+    setSimText(simEl.state, 'Planting…', '#f5f5f5'); setSimText(simEl.timer, '');
+    return;
+  }
+  setSimText(simEl.seed, 'Seed ' + s.scenario.seed);
+  setSimText(simEl.goal, D.GOALS[s.mode]);
+  const state = s.state();
+  setSimText(simEl.state, D.STATE_TITLES[state], SIM_COLORS[state]);
+  setSimText(simEl.timer, simClock(s.time) + (s.limit ? ' / ' + simClock(s.limit) : ''));
+  const level = v => v >= 60 ? '#9fd89f' : v >= 30 ? '#f0d27a' : '#f0907a';
+  const n = s.needs, c = s.cond, span = C.TEMP_MAX - C.TEMP_MIN;
+  setSimBar('health', s.health / 100, level(s.health), null, s.health.toFixed(0));
+  setSimBar('roots', s.roots / 100, level(s.roots), null, s.roots.toFixed(0));
+  setSimBar('growth', s.growth, '#e8d9a8', null, stage + ' ' + (s.growth * 100).toFixed(0) + ' %');
+  for (const [key, value, band, text, title] of [
+      ['water', c.water / 100, [n.water[0] / 100, n.water[1] / 100], c.water.toFixed(0) + ' %', `Water · likes ${n.water[0].toFixed(0)}–${n.water[1].toFixed(0)} %`],
+      ['temp', (c.temp - C.TEMP_MIN) / span, [(n.temp[0] - C.TEMP_MIN) / span, (n.temp[1] - C.TEMP_MIN) / span], c.temp.toFixed(0) + ' °C',
+       `Temperature · likes ${n.temp[0].toFixed(0)}–${n.temp[1].toFixed(0)} °C`],
+      ['food', c.nutrients / 100, [n.feed[0] / 100, n.feed[1] / 100], c.nutrients.toFixed(0), `Food · likes ${n.feed[0].toFixed(0)}–${n.feed[1].toFixed(0)}`]]) {
+    const r = simEl.readings[key];
+    r.data = [title, value, band];
+    setSimText(r.v, text);
+    r.r.classList.toggle('out', value < band[0] - 1e-6 || value > band[1] + 1e-6);
+  }
+  fillSimPop();
+  const next = s.nextChange();
+  setSimText(simEl.weather, WEATHER.titles[s.weatherKind] + (next ? ` → ${WEATHER.titles[next[0]]} ${next[1].toFixed(0)} s` : ''));
+  const shown = s.symptoms();
+  if (s.dormant) setSimText(simEl.symptoms, 'dormant', '#b7c3d6');
+  else if (shown.length) setSimText(simEl.symptoms, shown.map(k => C.WORDS[k]).join(', '), '#f3b4c3');
+  else setSimText(simEl.symptoms, 'no symptoms', '#9fd89f');
+  for (const [k, a] of Object.entries(simEl.actions)) {
+    const on = s.active[k] || 0, staked = k === 'stake' && s.staked;
+    setSimText(a.count, staked ? '✓' : on > 0 ? on.toFixed(0) + 's' : s.unlimited ? '∞' : String(s.charges[k]));
+    a.b.classList.toggle('empty', !s.can(k) || s.replaying);
+    a.b.classList.toggle('on', on > 0 || staked);
+  }
+  const notes = [];
+  if (!s.unlimited) for (const k of D.RESOURCES) if (s.charges[k] < s.maxCharges[k] && !(k === 'stake' && s.staked)) notes.push(`+1 ${D.RESOURCE_TITLES[k]} in ${s.refillIn[k].toFixed(0)} s`);
+  if (s.replaying) notes.unshift('Replaying your run');
+  setSimText(simEl.effects, notes.join(' · '));
+  simEl.effects.hidden = !notes.length;
+  setSimText(simEl.pause, paused ? 'Resume' : 'Pause');
+  setSimText(simEl.speed, simSpeed + '×');
+  const over = s.result !== null;
+  if (over) {
+    const won = s.result === 'won';
+    const bloom = s.bloom !== null && !s.reason.includes('bloom') ? ` Bloom quality ${Math.round(s.bloom)}.` : '';
+    setSimText(simEl.result, won ? (s.autoplayed ? 'Won by autoplay' : s.hinted ? 'Won with hints' : 'Won') : 'Lost', won ? '#9fd89f' : '#f3b4c3');
+    setSimText(simEl.detail, s.reason + bloom);
+    setSimText(simEl.nextRun, autoNextIn !== null ? `Next run in ${autoNextIn.toFixed(0)} s` : '');
+    simEl.nextRun.hidden = autoNextIn === null;
+  }
+  simEl.over.hidden = !over; simEl.mid.hidden = over;
+  fillSimCard();
+}
+function setPlay(p) {
+  if (p === play) return;
+  play = p;
+  const on = p === 'sim';
+  document.body.classList.toggle('sim', on);
+  headerTitle.textContent = document.title = on ? 'Flower Sim' : 'Flower Garden';
+  simToggle.textContent = on ? 'Flower Garden' : 'Flower Sim';
+  simToggle.title = on ? 'Back to the Flower Garden (S)' : 'Flower Sim: keep a plant alive and growing with a few actions (S)';
+  resoil(); flowerSoil.textContent = soilLine(flowerType);
+  if (on) {
+    gardenWeather = weather.kind;
+    closeWeatherList(); closeSoilList(); closeFlowerSuggestions();
+    startSim(simMode);
+    if (!simPrefs.helpSeen) openSimHelp();
+  } else {  // back to the Garden: its own conditions, weather and growth again
+    sim = simWaiting = null; vital = [0, 0, 0]; simHelp.hidden = true;
+    conditions.needs = needsOf(flowerType); conditions.stress = noStress();
+    conditions.water = (conditions.needs.water[0] + conditions.needs.water[1]) / 2;
+    if (cur && !growthOn) cur.whole = false;
+    setWeather(gardenWeather, true);
+    paused = false;
+  }
+  if (!on) { closeSimModes(); hideSimPop(); hideSimCard(); }
+  layoutHeader(); layoutConditions(); layoutSim();
+  saveState();
+}
+function togglePlay() { setPlay(play === 'sim' ? 'garden' : 'sim'); }
+simToggle.addEventListener('click', togglePlay);
+function startSim(mode, simSeed) {  // a new run: its plant is built (or kept, if it's on screen) and it starts once it's in
+  simMode = mode;
+  simSeed = simSeed ?? 1 + Math.floor(Math.random() * 99999);
+  const scenario = SIM.makeScenario(mode, simSeed);
+  sim = null; simWaiting = scenario; simReplayLog = null;
+  const flower = FLOWERS.find(f => f.type === scenario.flower);
+  activeIndex = FLOWERS.indexOf(flower);
+  flowerName.textContent = flower.title; flowerDescription.textContent = flower.description; flowerSoil.textContent = soilLine(flower.type);
+  if (scenario.flower !== flowerType || scenario.flower_seed !== seed || change) requestScene(scenario.flower, scenario.flower_seed);
+  saveState();
+  showSimPanel('Seed');
+}
+function beginSim(scenario, log = null) {
+  const was = sim;
+  sim = log ? SIM.replay(scenario, log) : new SIM.Sim(scenario);
+  if (log && was) { sim.hinted = was.hinted; sim.autoplayed = was.autoplayed; }   // a replay says what the run said
+  simWaiting = null;
+  if (cur) cur.whole = true;   // the sim grows it, whatever the Garden's Growth is
+  setWeather(sim.weatherKind, true);
+  paused = false;
+}
+// New seed (and Autoplay's next run): a random scenario in a random mode; Sandbox stays Sandbox (geometry/sim.py next_mode).
+const GAME_MODES = ['rescue', 'growth', 'survival'];
+function newSeed() { startSim(simMode === 'sandbox' ? simMode : GAME_MODES[Math.floor(Math.random() * GAME_MODES.length)]); }
+function stepSim(dt) {  // the run moves on by this frame's animation time (0 while paused) times its speed, and shows
+  if (!sim) {
+    const w = simWaiting;
+    if (w && !change && !uploadJob && cur && flowerType === w.flower && seed === w.flower_seed) beginSim(w);
+    showSimPanel('Seed');
+    return;
+  }
+  sim.auto = autoplayOn();
+  if (dt > 0) sim.step(dt * simSpeed);
+  autoNextIn = null;   // Autoplay: a run that's over makes way for the next after AUTO_NEXT s (paused: it waits)
+  if (sim.auto && sim.result !== null && !sim.replaying) {
+    if (autoFor !== sim) { autoFor = sim; autoWait = 0; }
+    autoWait += dt;
+    autoNextIn = Math.max(SIM_DATA.AUTO_NEXT - autoWait, 0);
+    if (autoWait >= SIM_DATA.AUTO_NEXT) { newSeed(); return; }
+  }
+  if (sim.weatherKind !== weather.kind) setWeather(sim.weatherKind);   // fades over, as in the Garden
+  conditions.needs = sim.needs; conditions.water = sim.cond.water; conditions.temp = sim.cond.temp;
+  conditions.stress = { ...sim.cond.stress };
+  vital = SIM.vitality(sim);
+  if (hintsOn() && sim.result === null && !sim.replaying) sim.hinted = true;
+  let stage = sim.stage();
+  if (cur && cur.growth) {
+    cur.whole = true;
+    cur.growClock = simGrowClock(sim.growth, cur.growth, SIM_DATA.BLOOM);
+    const named = cur.growth.stages.filter(([, start]) => start <= cur.growClock + 1e-6);
+    stage = named.length ? named[named.length - 1][0] : 'Seed';
+    if (stage === 'Flower' && sim.growth < SIM_DATA.BLOOM) stage = 'Bud';
+  }
+  showSimPanel(stage);
+}
+function simAction(name) { if (sim && !sim.replaying) sim.act(name); }
+function resetSim() {  // this scenario again from its start (its plant stays)
+  const scenario = sim ? sim.scenario : simWaiting;
+  if (scenario && (sim || !change)) { simReplayLog = null; beginSim(scenario); }
+}
+function replaySim() {  // the same scenario with the same actions at the same moments
+  if (!sim) return;
+  if (!sim.replaying) simReplayLog = sim.log.slice();
+  beginSim(sim.scenario, simReplayLog);
+}
+if (savedState && SIM_DATA.MODES[savedState.simMode]) simMode = savedState.simMode;
+if (savedState && WEATHER.kinds.includes(savedState.weather)) gardenWeather = savedState.weather;
+if (savedState && savedState.play === 'sim') setPlay('sim');
+
+function droopAnchor(p, a) {  // render/motion.py droop: an anchor (p, opened) of a wilting plant (a: its pivot and axis)
+  const [wet, dry, cold, hot, hungry, overfed, wind] = COND.stresses.map(k => conditions.stress[k]);
+  const w = Math.max(dry, 0.8 * hot, 0.5 * wet, 0.6 * cold, vital[0], 0.4 * hungry, 0.6 * overfed, 0.7 * wind);
+  if (w <= 0) return p;
+  const slump = (x, y, z) => {
+    const h = Math.max(y - WEATHER.ground, 0) / WEATHER.side, ox = x - COND.stems[0], oz = z - COND.stems[1], r = Math.hypot(ox, oz);
+    const dx = r > 1e-4 ? ox / r : 0, dz = r > 1e-4 ? oz / r : 0, k = w * h * h;
+    return [k * dx * COND.droopOut, -k * COND.droopDown, k * dz * COND.droopOut];
+  };
+  const kind = a.length >= 11 ? Math.hypot(a[8], a[9], a[10]) : 0;
+  if (kind < 0.5) { const m = slump(p[0], p[1], p[2]); return [p[0] + m[0], p[1] + m[1], p[2] + m[2], ...p.slice(3)]; }
+  const ax = a[8] / kind, ay = a[9] / kind, az = a[10] / kind;
+  let kx = -az, ky = 0, kz = ax;   // cross(axis, up)
+  const kl = Math.hypot(kx, ky, kz);
+  if (kl > 0.1) { kx /= kl; kz /= kl; } else { kx = 1; kz = 0; }
+  const ang = -w * (kind < 1.5 ? COND.droopHead : COND.droopLeaf), c = Math.cos(ang), s = Math.sin(ang);
+  const dx = p[0] - a[5], dy = p[1] - a[6], dz = p[2] - a[7], kd = kx * dx + ky * dy + kz * dz;
+  const cx = ky * dz - kz * dy, cy = kz * dx - kx * dz, cz = kx * dy - ky * dx;
+  const m = slump(a[5], a[6], a[7]);
+  return [a[5] + m[0] + dx * c + cx * s + kx * kd * (1 - c), a[6] + m[1] + dy * c + cy * s + ky * kd * (1 - c),
+          a[7] + m[2] + dz * c + cz * s + kz * kd * (1 - c), ...p.slice(3)];
+}
+const stakedNow = () => !!(sim && sim.staked);
+function movedAnchor(a, t) {  // render/motion.py displace (the roots sway like the rest; the wind leans it)
+  let x = a[0], y = a[1], z = a[2];
+  if (stakedNow()) return [x, y, z];   // a staked plant stands still
+  const s = a[3];
+  let f = flowAt(x, y, z, t); x += 0.045 * f[0]; y += 0.045 * f[1]; z += 0.045 * f[2];
+  f = flowAt(x * 3.7 + 4, y * 3.7 + 4, z * 3.7 + 4, t * 1.9); x += 0.012 * f[0]; y += 0.012 * f[1]; z += 0.012 * f[2];
+  const g = gustAt(a[0], a[1], a[2], weather.gust, t);  // and the weather's wind
+  return [x + 0.0035 * Math.sin(t * 2.3 + s * 90) + g[0], y + 0.0035 * Math.cos(t * 2.9 + s * 70) + g[1],
+          z + 0.0035 * Math.sin(t * 1.7 + s * 50) + g[2]];
+}
+function turnRows(yaw, pitch) {  // R = Rx(pitch) Ry(yaw) (render/fit.py turn)
+  const cy = Math.cos(yaw), sy = Math.sin(yaw), cx = Math.cos(pitch), sx = Math.sin(pitch);
+  return [[cy, 0, sy], [sx * sy, cx, -sx * cy], [-cx * sy, sx, cx * cy]];
+}
+function turned(R, x, y, z) {
+  return [R[0][0] * x + R[0][1] * y + R[0][2] * z, R[1][0] * x + R[1][1] * y + R[1][2] * z, R[2][0] * x + R[2][1] * y + R[2][2] * z];
+}
+function toScreen(q, f, shift, D) {
+  const w = D - q[2];
+  return [(q[0] * f / (W / H) / w + 1) * 0.5 * W, (1 - (q[1] + shift) * f / w) * 0.5 * H];
+}
+function menuRects() {  // where the menu is: labels keep clear of it
+  const rects = [];
+  for (const el of [...document.querySelectorAll('#headerActions button'), flowerName, flowerDescription, flowerSearch, conditionsPanel, ...(weatherList.hidden ? [] : [weatherList]), ...(soilList.hidden ? [] : [soilList]), ...(timeList.hidden ? [] : [timeList]), ...(lightList.hidden ? [] : [lightList])]) {
+    const r = el.getBoundingClientRect();
+    if (r.width && r.height) rects.push([r.left - 4, r.top - 4, r.right + 4, r.bottom + 4]);
+  }
+  return rects;
+}
+
+function layoutLabels(layer, t, dt, f, shift, D, show, rootsShown, grown) {  // render/labels.py LabelLayout.update
+  const L = labelView, R = turnRows(viewYaw, viewPitch);
+  const ox = [], oy = [];
+  const addOutline = values => {
+    for (let k = 0; k < values.length; k += 3) {
+      const s = toScreen(turned(R, values[k], values[k + 1], values[k + 2]), f, shift, D);
+      ox.push(s[0]); oy.push(s[1]);
+    }
+  };
+  addOutline(layer.outline);
+  if (rootsShown) addOutline(layer.rootOutline);
+  const sorted = ox.slice().sort((a, b) => a - b);
+  const middle = sorted.length ? sorted[sorted.length >> 1] : W / 2;
+  const [cx, cz] = frame && frame.center ? frame.center : [0, 0];
+  const out = L.labels.map((label, i) => {
+    const [w, h] = L.sizes[i];
+    const moved = label.anchors.map(a => label.still ? a.slice(0, 3) : movedAnchor(label.roots ? openAnchor(a, grown) : droopAnchor(openAnchor(a, grown), a), t));  // the soil stays put
+    const q = moved.map(p => turned(R, p[0], p[1], p[2]));
+    // While the plant grows, only anchors already grown count (the 5th value: when each grows).
+    let ready = label.anchors.map(a => (a[4] || 0) <= grown);
+    if (!ready.some(r => r)) ready = ready.map(() => true);  // not shown yet: placed as if grown
+    let best = ready.indexOf(true);
+    for (let k = 0; k < q.length; k++) if (ready[k] && q[k][2] > q[best][2]) best = k;
+    let current = Math.min(L.chosen[i], q.length - 1);
+    if (!ready[current] || q[best][2] > q[current][2] + LABEL.SWITCH) current = best;
+    L.chosen[i] = current;
+    const tip = toScreen(q[current], f, shift, D);
+    const axisZ = turned(R, cx, moved[current][1], cz)[2];
+    const facing = smooth01(-0.35, 0.05, q[current][2] - axisZ);
+    const side = tip[0] >= middle ? 1 : -1;
+    const band = Math.max(h, 18);
+    let reach = tip[0];
+    for (let k = 0; k < ox.length; k++) {
+      if (Math.abs(oy[k] - tip[1]) < band) reach = side > 0 ? Math.max(reach, ox[k]) : Math.min(reach, ox[k]);
+    }
+    let x = side > 0 ? reach + LABEL.GAP : reach - LABEL.GAP - w;
+    x = Math.min(Math.max(x, LABEL.EDGE), W - LABEL.EDGE - w);
+    const wanted = show && (rootsShown || !label.roots) && grown >= (label.born || 0);
+    return { x, y: tip[1] - h / 2, w, h, tip, side, goal: wanted ? LABEL.DIM + (1 - LABEL.DIM) * facing : 0 };
+  });
+  const avoid = menuRects();
+  for (const side of [1, -1]) {
+    const column = out.filter(o => o.side === side).sort((a, b) => a.y - b.y);
+    let low = Math.min(H, growthBarTop()) - LABEL.EDGE;  // and above the growth slider
+    column.forEach((o, k) => {
+      let top = LABEL.TOP;
+      for (const [x0, y0, x1, y1] of avoid) if (o.x < x1 && o.x + o.w > x0 && o.y < y1) top = Math.max(top, y1 + LABEL.SPACE);
+      if (k) top = Math.max(top, column[k - 1].y + column[k - 1].h + LABEL.SPACE);
+      o.y = Math.max(o.y, top);
+    });
+    for (let k = column.length - 1; k >= 0; k--) {
+      const o = column[k];
+      o.y = Math.min(o.y, low - o.h);
+      low = o.y - LABEL.SPACE;
+    }
+  }
+  const glide = 1 - Math.exp(-dt * LABEL.EASE), fade = 1 - Math.exp(-dt * LABEL.FADE);
+  out.forEach((o, i) => {
+    if (L.pos[i] === null || L.alpha[i] < 0.02) L.pos[i] = [o.x, o.y];
+    else L.pos[i] = [L.pos[i][0] + (o.x - L.pos[i][0]) * glide, L.pos[i][1] + (o.y - L.pos[i][1]) * glide];
+    L.alpha[i] += (o.goal - L.alpha[i]) * fade;
+    [o.x, o.y] = L.pos[i];
+    o.alpha = L.alpha[i];
+    o.start = [o.side > 0 ? o.x : o.x + o.w, o.y + o.h / 2];
+  });
+  return out;
+}
+
+function cardPlace(o, cw, ch, others) {  // render/labels.py card_place
+  const gap = LABEL.CARD_GAP, edge = LABEL.EDGE;
+  let y = Math.min(Math.max(o.y + o.h / 2 - ch / 2, edge), H - edge - ch), x;
+  const column = others.filter(p => p.side === o.side && p.alpha > 0.01 && p.y < y + ch && p.y + p.h > y).concat([o]);
+  const right = Math.max(...column.map(p => p.x + p.w)), left = Math.min(...column.map(p => p.x));
+  if (o.side > 0 && right + gap + cw <= W - edge) x = right + gap;
+  else if (o.side < 0 && left - gap - cw >= edge) x = left - gap - cw;
+  else {
+    x = o.side > 0 ? o.x : o.x + o.w - cw;
+    y = o.y + o.h + gap;
+    if (y + ch > H - edge) y = o.y - gap - ch;
+  }
+  return [Math.min(Math.max(x, edge), W - edge - cw), Math.min(Math.max(y, edge), H - edge - ch)];
+}
+
+function updateLabels(now, dt, f, shift, D) {
+  const L = labelView;
+  if (!change && cur && L.layer !== cur) setLabelScene(cur);
+  const layer = L.layer;
+  const show = !!layer && L.labels.length > 0 && labelsOn && !change && layer === cur;
+  const hot = !show ? null : L.hover !== null ? L.hover : L.open;
+  stepHighlight(hot !== null && L.labels[hot] ? L.labels[hot].id : 0, dt);
+  if (!layer || !L.labels.length) return;
+  if (!show && L.alpha.every(a => a < 0.01)) {  // nothing to draw: skip the work
+    if (L.open !== null) closeCard(false);
+    for (const b of L.buttons) b.style.visibility = 'hidden';
+    for (const a of L.arrows) a.setAttribute('d', '');
+    for (const g of L.glows) g.setAttribute('d', '');
+    return;
+  }
+  if (!show && L.open !== null) closeCard(false);  // the card goes with its label
+  const rootsShown = layer.growClock !== null && layer.growClock >= layer.rootsTime;
+  const grown = !layer.whole ? Infinity : layer.growClock === null ? -1 : layer.growClock;
+  const placed = layoutLabels(layer, t, dt, f, shift, D, show, rootsShown, grown);
+  L.placed = placed;
+  placed.forEach((o, i) => {
+    const button = L.buttons[i], line = L.arrows[i], glow = L.glows[i], a = o.alpha;
+    if (a < 0.01) { button.style.visibility = 'hidden'; line.setAttribute('d', ''); glow.setAttribute('d', ''); return; }
+    button.style.visibility = 'visible';
+    button.style.opacity = a.toFixed(3);
+    button.style.pointerEvents = a > 0.15 ? 'auto' : 'none';
+    button.style.transform = `translate(${o.x.toFixed(1)}px,${o.y.toFixed(1)}px)`;
+    button.classList.toggle('hot', i === hot);
+    const [sx, sy] = o.start, [tx, ty] = o.tip;
+    const d = Math.hypot(tx - sx, ty - sy) > 4 ? `M${sx.toFixed(1)} ${sy.toFixed(1)}L${tx.toFixed(1)} ${ty.toFixed(1)}` : '';
+    line.setAttribute('d', d); glow.setAttribute('d', d);
+    line.style.opacity = (0.85 * a).toFixed(3);
+    glow.style.opacity = ((i === hot ? 0.25 : 0.14) * a).toFixed(3);
+  });
+  if (L.open !== null) {
+    const o = placed[L.open];
+    if (!show || !o || o.alpha < 0.01) { closeCard(false); return; }
+    const [x, y] = cardPlace(o, partCard.offsetWidth, partCard.offsetHeight, placed);
+    partCard.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`;
+    partCard.style.opacity = Math.min(1, o.alpha / LABEL.DIM).toFixed(3);
+  }
+}
+
+function drawScene(layer, now) {
+  const scene = layer.buffers;
+  gl.uniform1f(P.U.uPhase, layer.phase); gl.uniform1f(P.U.uFade, layer.tau);
+  const lit = layer === cur && !change;  // only the settled bouquet lights up a part
+  gl.uniform1f(P.U.uHi, lit ? highlight.part : 0); gl.uniform1f(P.U.uHiAmt, lit ? highlight.amount : 0);
+  // The growth clock (render/viewer.py SceneLayer.set_grow): -1 hides all that grows; the bouquet
+  // itself only grows with whole-plant growth, else it is whole from the start.
+  const clock = layer.growClock === null ? -1 : Math.min(layer.growClock, 1e6);
+  const plant = layer.whole ? clock : 1e6;
+  gl.depthMask(true); gl.uniform1f(P.U.uAlpha, 1); gl.uniform1f(P.U.uBias, 0);
+  gl.uniform1f(P.U.uGrow, plant); gl.uniform1f(P.U.uGrowGlow, GROW_GLOW * growSpeed);
+  const st = layer === cur ? COND.stresses.map(k => conditions.stress[k]) : [0, 0, 0, 0];  // the plant on screen is stressed
+  gl.uniform4f(P.U.uStress, st[0], st[1], st[2], st[3]);
+  const s2 = layer === cur ? ['hungry', 'overfed', 'wind'].map(k => conditions.stress[k]) : [0, 0, 0];
+  gl.uniform4f(P.U.uStress2, s2[0], s2[1], s2[2], 0);
+  gl.uniform1f(P.U.uSway, layer === cur && stakedNow() ? 0 : 1);   // a staked plant stands still
+  const v = layer === cur ? vital : [0, 0, 0];   // Flower Sim's look, on the plant on screen
+  gl.uniform3f(P.U.uVital, v[0], v[1], v[2]);
+  const pieces = layer.pieces || NO_PIECES;  // its heads and leaves
+  gl.uniform3fv(P.U.uPiv, pieces.piv); gl.uniform3fv(P.U.uAx, pieces.ax);
+  bind(scene.pts); gl.drawArrays(gl.POINTS, 0, scene.pts.n);
+  if (scene.roots.n) {  // hidden until they start growing
+    gl.uniform1f(P.U.uRoot, 1); gl.uniform1f(P.U.uGrow, clock);
+    bind(scene.roots);
+    gl.uniform1f(P.U.uOutline, 1); gl.drawArrays(gl.POINTS, 0, scene.roots.n);  // their dark edge over the soil
+    gl.uniform1f(P.U.uOutline, 0); gl.drawArrays(gl.POINTS, 0, scene.roots.n);
+    gl.uniform1f(P.U.uRoot, 0);
+  }
+
+  gl.depthMask(false); gl.uniform1f(P.U.uAlpha, 0.7); gl.uniform1f(P.U.uBias, 0.004);
+  gl.uniform1f(P.U.uGrow, plant);
+  bind(scene.hair); gl.drawArrays(gl.LINES, 0, scene.hair.n);
+}
+
+function frameLoop(now) {
+  const dt = Math.min(0.05, Math.max(0, (now - last) / 1000)); last = Math.max(last, now); if (!paused) t += dt;
+  pumpSceneUpload(now);
+  stepChange(now);
+  stepSoil(dt);  // by the clock (dt goes on while paused), like the change-over
+  stepWeather(weather, paused ? 0 : dt, play === 'garden' ? windHeld : null);  // with the animation
+  look = easeLook(look, LIGHTS.looks[timeOfDay], paused ? 0 : dt);
+  if (play === 'sim') stepSim(paused ? 0 : dt);   // Flower Sim runs the conditions, the growth and the weather
+  else { stepConditions(paused ? 0 : dt, weather.kind, weather.melted, soilNow(flowerType), look.temp); showConditions(); }
+  updateSymptomLabels();
+  if (!paused && !scrubbing && !sim) for (const layer of [cur, inc]) {  // growth runs with the animation (GROW_DONE: fully grown by then)
+    if (layer && layer.growClock !== null && layer.growClock < 30) layer.growClock += dt * growSpeed;
+  }
+  updateGrowthBar();
+  if (controlMode === 'follow') {
+    mouse.x += (mouse.tx - mouse.x) * 0.05; mouse.y += (mouse.ty - mouse.y) * 0.05;
+    const rest = frame ? frame.rest : [0, 0];
+    const targetYaw = rest[0] + Math.sin(t * 0.23) * 0.10 + mouse.x * 0.28;
+    const targetPitch = rest[1] + Math.sin(t * 0.17 + 1) * 0.04 + mouse.y * 0.16;
+    viewYaw += (targetYaw - viewYaw) * 0.05;
+    viewPitch += (targetPitch - viewPitch) * 0.05;
+  }
+  const cy = Math.cos(viewYaw), sy = Math.sin(viewYaw), cx = Math.cos(viewPitch), sx = Math.sin(viewPitch);
+  // R = Rx * Ry  (column-major)
+  const R = [cy, sx * sy, -cx * sy, 0, cx, sx, sy, -sx * cy, cx * cy];
+  // The view fits the box, or the flowers alone (render/fit.py: f = min(D / half_h, D aspect / half_w),
+  // camera distance D); until the style has arrived, the original page's view.
+  const asp = cv.width / cv.height, fit = frame && frame.fit, D = frame ? frame.distance : 6;
+  // In Flower Sim it fits above the dock (render/fit.py fit_above: the bottom simReserve of the window kept clear).
+  const reserve = play === 'sim' ? simReserve : 0;
+  const f = fit ? Math.min((1 - reserve) * D / fit[1], D * asp / fit[2]) : Math.min(6 / 2.0, 6 * asp / 1.8);
+  const shift = fit ? fit[0] + reserve * D / f : 0.22;
+  gl.depthMask(true);   // must be on, or the depth buffer is never cleared
+  gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  drawBackdrop();
+  const lightNow = lightsNow(lightsOn, lightLevel, weather.amounts.mist || 0);
+  gl.uniform1f(P.U.uLamp, lightNow.lamp); gl.uniform1f(P.U.uFill, lightNow.fill); gl.uniform1f(P.U.uBounce, lightNow.bounce);
+  gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
+  gl.uniformMatrix3fv(P.U.uR, false, R);
+  gl.uniform1f(P.U.uT, t); gl.uniform1f(P.U.uAsp, asp);
+  gl.uniform1f(P.U.uF, f); gl.uniform1f(P.U.uDist, D);
+  gl.uniform1f(P.U.uShift, shift);
+  gl.uniform1f(P.U.uEdge, asp * D / f);  // the right edge of the screen, in scene units
+  const ps = fit ? Math.max(1.6, cv.height * f * 6 / (D * 1080)) : Math.max(1.6, Math.min(cv.height, cv.width * 1.2) / 900 * 2.5);
+  gl.uniform1f(P.U.uPs, ps);
+  gl.uniform1f(P.U.uHair, 1.0 + 0.45 * Math.sin(t * 0.55));
+  gl.uniform1f(P.U.uGust, weather.gust); gl.uniform3fv(P.U.uLight, litNow(weather, lightNow.scene));
+  gl.uniform1f(P.U.uWet, wetLook(conditions.water));  // the soil darkens with its water
+  gl.uniform1f(P.U.uPuddle, clamp((conditions.water - 85) / 12)); gl.uniform1f(P.U.uCrack, clamp((22 - conditions.water) / 18));  // soggy, parched
+  gl.uniform1f(P.U.uSnow, weather.snow);
+  gl.uniform1f(P.U.uMulch, sim ? mulchLook(sim.active.mulch, SIM_DATA.MULCH_TIME) : 0);   // Flower Sim's mulch (geometry/stake.py)
+
+  gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(true);
+  if (frame && frame.n) {  // the box stays put while bouquets change
+    gl.uniform1f(P.U.uFrame, 1); gl.uniform1f(P.U.uAlpha, 1); gl.uniform1f(P.U.uBias, 0); gl.uniform1f(P.U.uGrowGlow, GROW_GLOW);  // set before any glow is worked out (0 would make smoothstep undefined)
+    gl.uniform1f(P.U.uHi, highlight.part); gl.uniform1f(P.U.uHiAmt, highlight.amount);
+    bind(frame); gl.drawArrays(gl.LINES, 0, frame.n);
+    if (frame.soil.n) {  // the soil block: behind everything, so the roots always show over it
+      gl.uniform1f(P.U.uFrame, 2); gl.uniform1f(P.U.uTex, 1);
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, frame.earth); gl.uniform1i(P.U.uEarth, 0);
+      gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, frame.soilMix !== null ? frame.earthNew : frame.earth);
+      gl.uniform1i(P.U.uEarthNew, 1); gl.activeTexture(gl.TEXTURE0);
+      const m = frame.soilMix === null ? 0 : frame.soilMix;
+      gl.uniform1f(P.U.uSoilMix, m * m * (3 - 2 * m));
+      bind(frame.soil); gl.drawArrays(gl.TRIANGLES, 0, frame.soil.n);
+      gl.uniform1f(P.U.uTex, 0);
+    }
+    if (sim && sim.staked) {  // Flower Sim's stake (geometry/stake.py), made once
+      if (!stakeBuffer) {
+        const data = new Float32Array(STAKE.length / 6 * 11);
+        for (let i = 0; i < STAKE.length / 6; i++) data.set(STAKE.slice(6 * i, 6 * i + 6), 11 * i);
+        stakeBuffer = { b: gl.createBuffer(), n: STAKE.length / 6 };
+        gl.bindBuffer(gl.ARRAY_BUFFER, stakeBuffer.b); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+      }
+      gl.uniform1f(P.U.uFrame, 1.25); bind(stakeBuffer); gl.drawArrays(gl.TRIANGLES, 0, stakeBuffer.n);
+    }
+    gl.uniform1f(P.U.uFrame, 0);
+  }
+  if (cur) drawScene(cur, now);
+  drawWeather(R, f, asp, D, shift, ps, litNow(weather, lightNow.scene));  // rain, snow, leaf bits, motes (render/weather.py)
+  if (inc) {  // the arriving bouquet is drawn over the leaving one
+    gl.depthMask(true); gl.clear(gl.DEPTH_BUFFER_BIT);
+    drawScene(inc, now);
+  }
+  updateLabels(now, dt, f, shift, D);
+  requestAnimationFrame(frameLoop);
+}
+requestAnimationFrame(frameLoop);
+</script>
+</body>
+</html>
