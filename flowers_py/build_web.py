@@ -11,11 +11,11 @@ server. Run this again after changing that code or the page itself
 import json
 import os
 import sys
-import time
 from dataclasses import asdict
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # (for geometry.lighting)
 from geometry import lighting  # noqa: E402
+from version import __version__  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TEMPLATE = os.path.join(HERE, "web", "template.html")
@@ -41,7 +41,9 @@ def script_json(value):
     return json.dumps(value, ensure_ascii=False).replace("</", "<\\/")
 
 
-def build(out=OUT):
+def page_text():
+    """The page, as text. The same sources always give the same page (nothing in it
+    depends on the time), so checks/check_page_fresh.py can compare it byte for byte."""
     sys.path.insert(0, HERE)
     import catalog
     from geometry import conditions as cd, symptoms
@@ -53,7 +55,8 @@ def build(out=OUT):
     with open(TEMPLATE, encoding="utf-8") as f:
         page = f.read()
     values = {
-        "/*@BUILT@*/0": str(int(time.time() * 1000)),
+        "/*@VERSION@*/''": script_json(__version__),
+        "<!--@VERSION@-->": __version__,
         "/*@SOURCES@*/{}": script_json(sources()),
         "/*@CATALOG@*/[]": script_json([asdict(f) for f in catalog.FLOWERS]),
         "/*@WIND@*/{}": script_json({"glsl": wind.GLSL_WIND, "duration": wind.DURATION,
@@ -105,6 +108,11 @@ def build(out=OUT):
         if page.count(marker) != 1:
             raise SystemExit(f"{marker} should be in web/template.html once")
         page = page.replace(marker, value)
+    return page
+
+
+def build(out=OUT):
+    page = page_text()
     tmp = out + ".tmp"
     with open(tmp, "w", encoding="utf-8", newline="\n") as f:
         f.write(page)

@@ -92,6 +92,7 @@ from ui.builder import SceneBuilder
 from ui.loader import DONE, ERROR, WORKING
 from ui.menu import Menu
 from ui.pacer import FramePacer
+from version import __version__
 
 HIGHLIGHT_FADE = 0.15  # seconds for a part to light up (and fade back) when its label is hovered
 START_FLOWER = "lily"
@@ -102,7 +103,7 @@ MAX_STEP = 0.05  # seconds: a stalled frame doesn't make the sand jump
 class FlowerWindow(QMainWindow):
     def __init__(self, width=800, height=1000, on_fps=None):
         super().__init__()
-        self.setWindowTitle("Interactive Flowers")
+        self.setWindowTitle(f"Flower Garden {__version__}")
         self.resize(width, height)
         self.setStyleSheet("QMainWindow { background: black; }")
 

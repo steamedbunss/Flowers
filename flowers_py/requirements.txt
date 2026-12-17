@@ -1,4 +1,8 @@
-numpy
-pyvista
-pyvistaqt
-PySide6
+# Tested versions (pip freeze of the working setup). The app imports qtpy and
+# vtk directly, so they are listed too, not left to come in with pyvista.
+numpy==2.5.5
+pyvista==0.49.3
+vtk==9.7.2
+pyvistaqt==0.14.1
+QtPy==2.4.3
+PySide6==6.12.1

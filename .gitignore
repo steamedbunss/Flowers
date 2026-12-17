@@ -2,3 +2,7 @@
 __pycache__/
 *.pyc
 # Python environments and caches
+# the app's error log (main.py)
+*.log
+# my own release checklist, kept on this computer only
+RELEASING.md

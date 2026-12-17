@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Flower Garden</title>
+<title>Flower Garden <!--@VERSION@--></title>
 <style>
   html,body{margin:0;height:100%;background:#000;overflow:hidden}
   canvas#gl{position:fixed;inset:0;width:100%;height:100%;display:block}
@@ -140,6 +140,13 @@
   #simHint{position:fixed;left:50%;transform:translateX(-50%);z-index:2;box-sizing:border-box;width:max-content;max-width:min(600px,calc(100vw - 32px));margin:0;padding:7px 11px;text-align:center;line-height:1.35;color:#fff3c4;background:rgba(30,26,14,.86);border:1px solid rgba(255,224,138,.5);border-radius:10px;font:13px system-ui,sans-serif}
   #simHelp{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(400px,calc(100vw - 32px));max-height:calc(100vh - 32px);overflow:auto;z-index:5;box-sizing:border-box;padding:14px 18px;border:1px solid rgba(255,255,255,.16);border-radius:12px;background:rgba(0,0,0,.78);color:#f5f5f5;font:13px system-ui,sans-serif}
   #simHelp[hidden],body:not(.sim) #simHelp{display:none}
+  #pyFail{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:6;box-sizing:border-box;width:min(420px,calc(100vw - 32px));padding:14px 18px;border:1px solid rgba(255,140,140,.5);border-radius:12px;background:rgba(30,10,12,.92);color:#ffe9e9;font:13px/1.45 system-ui,sans-serif}
+  #pyFail[hidden]{display:none}
+  #pyFail h2{margin:0 0 6px;font-size:15px;font-weight:600}
+  #pyFail p{margin:0 0 10px}
+  #pyFail .why{color:#ffbdbd;font-size:12px;word-break:break-word}
+  #pyFail button{font:inherit;color:#fff;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.3);border-radius:8px;padding:5px 14px;cursor:pointer}
+  #pyFail button:hover,#pyFail button:focus-visible{background:rgba(255,255,255,.22)}
   #simHelp h2{margin:0 0 8px;font-size:16px;font-weight:600}
   #simHelp ul{margin:0;padding-left:18px}
   #simHelp li{margin:7px 0;line-height:1.4}
@@ -275,6 +282,12 @@
 <div id="simPop" class="sim-ui" aria-hidden="true" hidden></div>
 <div id="simCard" aria-hidden="true" hidden><p class="t"></p><p class="b"></p><p class="s"></p><p class="g">Suggested now</p></div>
 <section id="simHelp" role="dialog" aria-labelledby="simHelpTitle" hidden></section>
+<section id="pyFail" role="alert" hidden>
+  <h2>The flowers could not load</h2>
+  <p>This page downloads Python the first time it opens, so it needs the internet then. Check the connection (or anything that blocks cdn.jsdelivr.net) and try again.</p>
+  <p class="why"></p>
+  <button type="button" onclick="location.reload()">Retry</button>
+</section>
 <script type="text/plain" id="pythonWorker">
 // The Web Worker (classic or module, see createSceneWorker): loads Pyodide (Python + NumPy, from the
 // jsDelivr CDN), writes the Python files into its file system and builds
@@ -347,7 +360,7 @@ async function handle(message) {
       pyodide.runPython(`import sys\nsys.dont_write_bytecode = True\nsys.path.insert(0, '${ROOT}')`);
     } catch (error) {
       problem = 'Python did not load: is the computer online? (' + lastLine(error) + ')';
-      self.postMessage({ kind: 'info', error: problem });
+      self.postMessage({ kind: 'info', error: problem, loadFailed: lastLine(error) });
       pyodide = null;
       return;
     }
@@ -391,7 +404,7 @@ const cv = document.getElementById('gl');
 const gl = cv.getContext('webgl', { antialias: true, alpha: false, preserveDrawingBuffer: true });
 
 const PYODIDE_URL = 'https://cdn.jsdelivr.net/pyodide/v314.0.8/full/';
-const BUILT_AT = /*@BUILT@*/0;
+const VERSION = /*@VERSION@*/'';  // flowers_py/version.py
 const SOURCES = /*@SOURCES@*/{};   // path in Pyodide -> Python source
 let FLOWERS = /*@CATALOG@*/[];   // catalog.FLOWERS
 let WIND = /*@WIND@*/{};         // render/wind.py: GLSL_WIND and the timing
@@ -1176,6 +1189,13 @@ function stepChange(now) {
   finish(done.result);
 }
 
+function showPyFail(why) {  // Python itself never started (offline, or the download was blocked): say so, offer a retry
+  const box = document.getElementById('pyFail');
+  box.querySelector('.why').textContent = why ? 'Details: ' + why : '';
+  box.hidden = false;
+  box.querySelector('button').focus();
+}
+
 function showCodeError(message) {  // the Python code failed to load: say what broke
   flowerDescription.textContent = 'Error: ' + message;
   codeErrorShown = true;
@@ -1260,9 +1280,10 @@ function applyInfo(data) {
   recentScenes.clear();   // (the flower code may have changed)
   if (!pythonReady) {
     pythonReady = true;
-    console.log(`[app] Python ready after ${(performance.now() / 1000).toFixed(1)} s`);
+    if (!data.loadFailed) console.log(`[app] Flower Garden ${VERSION}: Python ready after ${(performance.now() / 1000).toFixed(1)} s`);
     if (flowerLoader.dataset.status === 'working') flowerLoaderLabel.textContent = 'Fading';
   }
+  if (data.loadFailed) { console.error('Python:', data.error); showPyFail(data.loadFailed); return; }
   if (data.error) { console.error('Python code:', data.error); showCodeError(data.error); return; }
   if (data.info.error) { console.error('Python code:', data.info.error); showCodeError(data.info.error); return; }
 
@@ -1290,7 +1311,7 @@ try {
   sceneWorker.onmessage = event => {
     const data = event.data;
     if (data.kind === 'info') { applyInfo(data); return; }
-    if (data.kind === 'fatal') { console.error('Python worker:', data.error); return; }
+    if (data.kind === 'fatal') { console.error('Python worker:', data.error); if (!pythonReady) showPyFail(data.error); return; }
     if (data.kind === 'frame') { frameReady(data); return; }
     if (data.kind === 'soil') { soilBuilt(data); return; }
     if (data.id !== requestId) return;  // an older request's late result
@@ -1300,10 +1321,11 @@ try {
     try { startSceneUpload(data); }
     catch (error) { sceneFailed(error.message || String(error)); }
   };
-  sceneWorker.onerror = event => sceneFailed(event.message || 'Worker error');
+  sceneWorker.onerror = event => { if (!pythonReady) showPyFail(event.message || 'Worker error'); else sceneFailed(event.message || 'Worker error'); };
   sceneWorker.postMessage({ kind: 'init', files: SOURCES });
 } catch (error) {
   console.error(error);
+  showPyFail(error.message || String(error));
 }
 
 let frameRequestId = 0;

@@ -2,9 +2,11 @@
 
 A 3D flower garden you can watch grow, and a small plant-care game built on top of it.
 
+Version 0.1.0. MIT license.
+
 There are two ways to run it:
 
-- **The browser page**, `Flower Garden.html`. Download it and open it with a double-click. No install and no server.
+- **The browser page**, `Flower Garden.html`. Download it and open it with a double-click. No install and no server. It needs the internet the first time it opens, to download Python for the browser.
 - **The desktop app**, in `flowers_py/`. A Python app (PyVista and Qt) with the same look and features.
 
 Both are built from the same Python code, so they behave the same way.
@@ -70,10 +72,13 @@ python main.py
 
 On macOS or Linux, activate the environment with `source .venv/bin/activate` instead.
 
+If the app cannot start, it says why in one line (a missing package, a flower name that does not exist, or a graphics driver problem) and writes the full error to `flowers_py/error.log`.
+
 Other ways to start it:
 
 ```powershell
 python main.py --flower rose --seed 5   # a given flower and bouquet
+python main.py --version                # print the version
 python run.py                           # live reload: the app restarts when the code changes
 python view.py --flower rose            # one bouquet in a plain window
 ```
@@ -91,11 +96,14 @@ This writes `Flower Garden.html` next to the `flowers_py` folder.
 
 ## Checks
 
-The `flowers_py/checks` folder has scripts that test the shapes, motion, weather, conditions, the sim and the windows. Run any of them from `flowers_py`, for example:
+The `flowers_py/checks` folder has scripts that test the shapes, motion, weather, conditions, the sim and the windows. From `flowers_py`:
 
 ```powershell
-python checks/check_sim.py
+python checks/run_checks.py          # the quick checks, 2 to 3 minutes
+python checks/run_checks.py --full   # every check (opens windows, slow)
 ```
+
+`check_page_fresh.py` fails if `Flower Garden.html` was not rebuilt after a change.
 
 `check_sim.py` also checks that the browser's copy of the sim gives exactly the same results as the Python one (it needs Node.js).
 
@@ -107,6 +115,7 @@ flowers_py/
   main.py              starts the app
   run.py               starts the app with live reload
   build_web.py         builds the browser page
+  version.py           the version number
   catalog.py           the 60 flowers and what each one needs
   geometry/            the flower shapes, growth, weather, soil, conditions and the sim
   render/              drawing, motion, lighting, labels and the camera
@@ -114,3 +123,7 @@ flowers_py/
   web/                 the browser page's template and the sim in JavaScript
   checks/              test scripts and reference pictures
 ```
+
+## License
+
+MIT. See [LICENSE](LICENSE).
