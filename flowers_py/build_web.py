@@ -93,6 +93,7 @@ def page_text():
             "waterMax": cd.WATER_MAX, "tempMin": cd.TEMP_MIN, "tempMax": cd.TEMP_MAX, "startWater": cd.START_WATER,
             "startTemp": cd.START_TEMP, "symptomGlsl": motion.GLSL_SYMPTOM, "droopOut": motion.DROOP_OUT,
             "droopDown": motion.DROOP_DOWN, "droopHead": motion.DROOP_HEAD, "droopLeaf": motion.DROOP_LEAF,
+            "curl": motion.CURL, "shut": motion.SHUT, "leanSide": motion.LEAN_SIDE, "leanDown": motion.LEAN_DOWN,
             "stems": [float(motion._STEMS[0]), float(motion._STEMS[2])], "cards": symptoms.CARDS,
             "feed": {f.type: catalog.feed_of(f.type) for f in catalog.FLOWERS}, "feedRange": cd.FEED_RANGE,
             "windOf": {f.type: catalog.wind_of(f.type) for f in catalog.FLOWERS}, "windTolerance": cd.WIND_TOLERANCE,

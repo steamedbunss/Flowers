@@ -286,20 +286,25 @@ def open_up(points, opening, born, grow):
 # with its base and hangs from it: turned down about the level line across its
 # axis by w DROOP_HEAD (DROOP_LEAF) radians. droop is the NumPy reference.
 # Colors, by part (geometry/helpers.py PART_IDS), as amounts the fragment side
-# mixes in (symptomColor): (yellow, brown, frost, faded), a darkening and a
-# frost sparkle:
-#   too wet   lower leaves turn yellow (in patches), the stem's foot too; the
-#             roots rot: brown and dark
-#   too dry   leaves brown from their edges in (crisp tips)
-#   too hot   leaf edges scorch brown; petals fade toward a washed-out cream
-#   too cold  everything above the ground frosts blue-white, with sparkles,
-#             and the leaves darken (limp)
+# mixes in (symptomColor): amt (yellow, brown, frost, faded), amt2 (bleach,
+# purple, scorch, burn), a darkening and a frost sparkle. Each stress has its
+# own signature, so the plant says what is wrong without its labels (distances
+# from a piece's pivot: every flower shares one leaf model, about 0.9 long):
+#   too wet   lower leaves turn yellow (in patches); the stem's foot goes dark
+#             brown (rotting); the roots rot: brown and dark
+#   too dry   leaves brown from their edges in (crisp tips) and dull; petals
+#             dull and darken
+#   too hot   pale tan scorch patches in the middle of the leaves; petal tips
+#             bleach toward cream
+#   too cold  leaves and stem tint purple; only hard cold (over 0.55) frosts
+#             everything above the ground blue-white, with sparkles; leaves darken
 # uStress2 = (hungry, overfed, wind-battered, 0), each 0..1 (geometry/conditions.py
 # stress_vector2); they wilt it a little (0.4 hungry, 0.6 overfed, 0.7 wind) and:
-#   hungry    the leaves pale to yellow-green, lowest first, all over (not in
-#             patches), the stem too; the petals fade
-#   overfed   leaf edges burn brown (fertilizer burn), the roots brown and darken
-#   wind      torn leaf edges brown in patches; petals bruise brown
+#   hungry    the leaves yellow in a fine mottle, lowest first, the stem too;
+#             the petals fade
+#   overfed   leaf tips burn black-brown (fertilizer burn) on darker leaves; the
+#             roots brown and darken (the soil grows a white salt crust)
+#   wind      torn leaf edges brown in patches; petals bruise in brown spots
 # Flower Sim (geometry/sim.py vitality) adds uVital = (decline, rest, poor bloom),
 # each 0..1, (0, 0, 0) in the Garden:
 #   decline   a failing plant (health under 40; 1: dead) wilts by at least it,
@@ -308,62 +313,131 @@ def open_up(points, opening, born, grow):
 #   rest      dormant: its colors muted (faded toward gray), petals and leaves
 #   poor      a poor bloom: its petals faded
 from geometry.scene import ROOT as _STEMS  # noqa: E402
-DROOP_OUT, DROOP_DOWN, DROOP_HEAD, DROOP_LEAF = 0.22, 0.30, 0.9, 0.7
+DROOP_OUT, DROOP_DOWN, DROOP_HEAD, DROOP_LEAF = 0.38, 0.55, 1.25, 1.05
+# Shapes (render/motion.py droop): a too-dry leaf rolls up toward its upper side (its axis
+# is its normal), by CURL radians per unit of distance from its base, so its tip curls most;
+# a too-cold flower closes SHUT of the way back toward a bud (GLSL_OPEN's bud shape); a
+# wind-battered plant leans over to one side (+x), more the higher it stands.
+CURL, SHUT = 1.9, 0.75
+# Torn leaves (wind-battered): the leaf is cut into cells TEAR_CELL across (by its place from
+# its base, so they stay put); a cell farther out than TEAR_FROM is torn away (hidden) when its
+# hash is under TEAR_MAX x the wind stress, so holes and ragged edges grow with it.
+# Falling petals: petal and floret cells (SHED_CELL across) come loose one by one as the drop
+# amount rises (Flower Sim's failing plant: all of it; in the Garden only the worst stress,
+# 0.9..1, and at most SHED_GARDEN), each drifting down to lie flat on the soil (SHED_SPREAD out from
+# the stems). The cells use a hash without sines (the same in float32 and float64).
+TEAR_CELL, TEAR_FROM, TEAR_MAX = 10.0, (0.15, 0.4), 0.6
+SHED_CELL, SHED_SPREAD, SHED_SHARP, SHED_GARDEN = 5.0, 0.5, 25.0, 0.25   # SHED_SHARP: a cell is on the plant or on
+# the soil, except while the drop amount passes it; SHED_GARDEN: the most the Garden drops
+PETAL_IDS = (1.0, 2.0)   # geometry/helpers.py PART_IDS petal, floret
+LEAN_SIDE, LEAN_DOWN = 1.30, 0.25
 LEAF_ID, STEM_ID = 8.0, 9.0
 YELLOW, BROWN, FROST, FADED = (0.78, 0.70, 0.26), (0.42, 0.27, 0.12), (0.78, 0.88, 1.0), (0.95, 0.93, 0.88)
+BLEACH, PURPLE, SCORCH, BURN = (0.98, 0.94, 0.84), (0.40, 0.22, 0.46), (0.84, 0.77, 0.55), (0.22, 0.12, 0.06)
 _C = lambda c: "vec3({:.4f}, {:.4f}, {:.4f})".format(*c)  # noqa: E731
 GLSL_SYMPTOM = f"""
 float wiltOf(vec4 st, vec4 st2, vec3 v) {{
   return max(max(max(max(st.y, 0.8 * st.w), max(0.5 * st.x, 0.6 * st.z)), v.x), max(0.4 * st2.x, max(0.6 * st2.y, 0.7 * st2.z)));
 }}
-vec3 slump(vec3 p, float w) {{
+vec3 slump(vec3 p, float w, float lean) {{
   float h = max(p.y - ({GROUND:.4f}), 0.0) / {SIDE:.4f};
   vec2 out2 = p.xz - vec2({_STEMS[0]:.4f}, {_STEMS[2]:.4f});
   float r = length(out2);
   vec2 dir = r > 1e-4 ? out2 / r : vec2(0.0);
-  return w * h * h * vec3(dir.x * {DROOP_OUT:.4f}, -{DROOP_DOWN:.4f}, dir.y * {DROOP_OUT:.4f});
+  return w * h * h * vec3(dir.x * {DROOP_OUT:.4f}, -{DROOP_DOWN:.4f}, dir.y * {DROOP_OUT:.4f})
+         + lean * h * h * vec3({LEAN_SIDE:.4f}, -{LEAN_DOWN:.4f}, 0.0);
+}}
+vec3 turn(vec3 d, vec3 k, float ang) {{
+  float c = cos(ang), s = sin(ang);
+  return d * c + cross(k, d) * s + k * dot(k, d) * (1.0 - c);
 }}
 vec3 droop(vec3 p, vec3 pivot, vec3 axisK, vec4 st, vec4 st2, vec3 v) {{
   float w = wiltOf(st, st2, v);
   if (w <= 0.0) return p;
   float kind = length(axisK);
-  if (kind < 0.5) return p + slump(p, w);
+  if (kind < 0.5) return p + slump(p, w, st2.z);
   vec3 a = axisK / kind;
+  vec3 d = p - pivot;
+  float h = dot(d, a);
+  vec3 r = d - h * a;
+  float rl = length(r);
+  if (kind > 1.5 && st.y > 0.0 && rl > 1e-4) {{   // too dry: the leaf rolls up, more toward its tip
+    d = turn(d, normalize(cross(r / rl, a)), st.y * {CURL:.4f} * rl);
+  }} else if (kind < 1.5 && st.z > 0.0) {{        // too cold: the flower closes back toward a bud
+    float u = 1.0 - {SHUT:.4f} * st.z;
+    d = a * (h + (1.0 - u) * {BUD_LIFT:.4f} * rl) + r * ({BUD_CLOSED:.4f} + {1 - BUD_CLOSED:.4f} * u);
+  }}
   vec3 k = cross(a, vec3(0.0, 1.0, 0.0));
   float kl = length(k);
   k = kl > 0.1 ? k / kl : vec3(1.0, 0.0, 0.0);
-  float ang = -w * (kind < 1.5 ? {DROOP_HEAD:.4f} : {DROOP_LEAF:.4f});
-  vec3 d = p - pivot;
-  float c = cos(ang), s = sin(ang);
-  d = d * c + cross(k, d) * s + k * dot(k, d) * (1.0 - c);
-  return pivot + slump(pivot, w) + d;
+  d = turn(d, k, -w * (kind < 1.5 ? {DROOP_HEAD:.4f} : {DROOP_LEAF:.4f}));
+  return pivot + slump(pivot, w, st2.z) + d;
 }}
-vec4 symptomAmounts(vec3 p, float part, float s, vec3 pivot, vec3 axisK, vec4 st, vec4 st2, vec3 v, float t, out float dark, out float spark) {{
+float cellHash(vec3 q) {{
+  vec3 p3 = fract(q * 0.1031);
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.x + p3.y) * p3.z);
+}}
+float torn(vec3 rest, float part, vec3 pivot, vec3 axisK, vec4 st2) {{   // 1: this leaf cell is torn away
+  if (st2.z <= 0.0 || abs(part - {LEAF_ID:.1f}) > 0.5 || length(axisK) < 1.5) return 0.0;
+  float far = smoothstep({TEAR_FROM[0]:.4f}, {TEAR_FROM[1]:.4f}, length(rest - pivot));
+  return cellHash(floor((rest - pivot) * {TEAR_CELL:.4f}) + 7.0) < {TEAR_MAX:.4f} * st2.z * far ? 1.0 : 0.0;
+}}
+float dropOf(vec4 st, vec3 v) {{
+  return max(v.x, {SHED_GARDEN:.4f} * smoothstep(0.9, 1.0, max(max(st.x, st.y), max(st.z, st.w))));
+}}
+vec3 shed(vec3 p, vec3 rest, float part, vec3 pivot, vec4 st, vec3 v) {{   // a loose petal cell falls to the soil
+  if (part < {PETAL_IDS[0] - 0.5:.1f} || part > {PETAL_IDS[1] + 0.5:.1f}) return p;
+  float drop = dropOf(st, v);
+  if (drop <= 0.0) return p;
+  vec3 cell = floor((rest - pivot) * {SHED_CELL:.4f});
+  float f = clamp((drop - 0.9 * cellHash(cell + 3.0)) * {SHED_SHARP:.4f}, 0.0, 1.0);
+  if (f <= 0.0) return p;
+  vec2 out2 = p.xz - vec2({_STEMS[0]:.4f}, {_STEMS[2]:.4f});
+  vec2 jit = vec2(cellHash(cell + 11.0), cellHash(cell + 23.0)) - 0.5;
+  vec3 land = vec3(p.x + {SHED_SPREAD:.4f} * (out2.x + jit.x), {GROUND + 0.05:.4f} + 0.06 * (rest.y - pivot.y),
+                   p.z + {SHED_SPREAD:.4f} * (out2.y + jit.y));
+  return mix(p, land, f * f);
+}}
+vec4 symptomAmounts(vec3 p, float part, float s, vec3 pivot, vec3 axisK, vec4 st, vec4 st2, vec3 v, float t, out float dark, out float spark, out vec4 amt2) {{
   vec4 amt = vec4(0.0);
+  amt2 = vec4(0.0);
   dark = 1.0;
   spark = 0.0;
   if (st == vec4(0.0) && st2 == vec4(0.0) && v == vec3(0.0)) return amt;   // a happy plant: nothing to do (most of the time)
   float low = 1.0 - smoothstep({GROUND + 0.4:.4f}, {GROUND + 2.2:.4f}, p.y);
-  float edge = length(axisK) > 1.5 ? smoothstep(0.10, 0.35, length(p - pivot)) : 0.0;
+  float base = 1.0 - smoothstep({GROUND + 0.05:.4f}, {GROUND + 0.6:.4f}, p.y);
+  float kind = length(axisK);
+  float dist = length(p - pivot);
+  float edge = kind > 1.5 ? smoothstep(0.10, 0.35, dist) : 0.0;
+  float tip = kind > 1.5 ? smoothstep(0.55, 0.85, dist) : 0.0;
+  float mid = kind > 1.5 ? smoothstep(0.15, 0.35, dist) * (1.0 - smoothstep(0.55, 0.75, dist)) : 0.0;
   float patchy = 0.6 + 0.4 * step(0.55, fract(s * 53.0));
+  float mottle = 0.55 + 0.45 * step(0.35, fract(s * 17.0));
   if (abs(part - {LEAF_ID:.1f}) < 0.5) {{
-    amt.x = max(st.x * (0.25 + 0.75 * low) * patchy, 0.75 * st2.x * (0.4 + 0.6 * low));
-    amt.y = max(max(st.y * (0.25 + 0.75 * edge), 0.8 * st.w * edge), max(st2.y * (0.2 + 0.8 * edge), 0.6 * st2.z * edge * patchy));
-    dark = 1.0 - 0.3 * st.z;
+    amt.x = max(st.x * (0.25 + 0.75 * low) * patchy, 0.85 * st2.x * (0.4 + 0.6 * low) * mottle);
+    amt.y = max(max(st.y * (0.25 + 0.75 * edge), 0.25 * st.w * edge), 0.6 * st2.z * edge * patchy);
+    amt.w = 0.35 * st.y;
+    amt2 = vec4(0.0, 0.6 * st.z, 0.8 * st.w * mid * patchy, 0.85 * st2.y * tip);
+    dark = (1.0 - 0.3 * st.z) * (1.0 - 0.2 * st2.y);
   }} else if (abs(part - {STEM_ID:.1f}) < 0.5) {{
     amt.x = max(0.4 * st.x * low, 0.35 * st2.x);
-    dark = 1.0 - 0.2 * st.z;
+    amt.y = 0.7 * st.x * base;
+    amt2.y = 0.45 * st.z;
+    dark = (1.0 - 0.2 * st.z) * (1.0 - 0.45 * st.x * base);
   }} else if (abs(part - {ROOTS_ID:.1f}) < 0.5) {{
     amt.y = max(0.85 * st.x, 0.5 * st2.y);
     dark = 1.0 - 0.45 * st.x - 0.2 * st2.y;
   }} else if (part > 0.5) {{
-    amt.w = max(0.6 * st.w, 0.45 * st2.x);
-    amt.y = 0.35 * st2.z * patchy;
-    dark = 1.0 - 0.15 * st.z;
+    float petalTip = kind > 0.5 ? smoothstep(0.35, 0.75, dist) : 1.0;
+    amt.w = max(max(0.3 * st.w, 0.45 * st2.x), 0.3 * st.y);
+    amt.y = 0.55 * st2.z * step(0.7, fract(s * 37.0));
+    amt2.x = 0.8 * st.w * petalTip;
+    dark = (1.0 - 0.15 * st.z) * (1.0 - 0.25 * st.y);
   }}
   if (abs(part - {ROOTS_ID:.1f}) > 0.5 && p.y > {GROUND:.4f}) {{
-    amt.z = st.z;
-    spark = st.z * step(0.985, fract(s * 91.0 + t * 0.35)) * 0.6;
+    amt.z = smoothstep(0.55, 1.0, st.z);
+    spark = amt.z * step(0.985, fract(s * 91.0 + t * 0.35)) * 0.6;
   }}
   if (v != vec3(0.0)) {{   // Flower Sim: failing, resting, a poor bloom
     if (abs(part - {LEAF_ID:.1f}) < 0.5) {{
@@ -379,25 +453,35 @@ vec4 symptomAmounts(vec3 p, float part, float s, vec3 pivot, vec3 axisK, vec4 st
   }}
   return amt;
 }}
-vec3 symptomColor(vec3 c, vec4 amt, float dark, float spark) {{
+vec3 symptomColor(vec3 c, vec4 amt, vec4 amt2, float dark, float spark) {{
   c = mix(c, {_C(YELLOW)}, amt.x);
   c = mix(c, {_C(BROWN)}, amt.y);
+  c = mix(c, {_C(SCORCH)}, amt2.z);
+  c = mix(c, {_C(BURN)}, amt2.w);
+  c = mix(c, {_C(PURPLE)}, amt2.y);
   float g = dot(c, vec3(0.3, 0.59, 0.11));
   c = mix(c, mix(vec3(g), {_C(FADED)}, 0.35), amt.w);
+  c = mix(c, {_C(BLEACH)}, amt2.x);
   c *= dark;
   return mix(c, {_C(FROST)}, 0.3 * amt.z) + vec3(spark);
 }}
 """
 
 
-def _droop_slump(p, w):
+def _droop_slump(p, w, lean=0.0):
     p = np.asarray(p, dtype=float)
     h = np.maximum(p[:, 1] - GROUND, 0.0) / SIDE
     out = p[:, [0, 2]] - np.array([_STEMS[0], _STEMS[2]])
     r = np.linalg.norm(out, axis=1)
     d = np.where(r[:, None] > 1e-4, out / np.maximum(r, 1e-12)[:, None], 0.0)
     k = (w * h * h)[:, None] if np.ndim(w) else w * (h * h)[:, None]
-    return k * np.stack([d[:, 0] * DROOP_OUT, -np.full(len(p), DROOP_DOWN), d[:, 1] * DROOP_OUT], axis=1)
+    out = k * np.stack([d[:, 0] * DROOP_OUT, -np.full(len(p), DROOP_DOWN), d[:, 1] * DROOP_OUT], axis=1)
+    return out + lean * (h * h)[:, None] * np.array([LEAN_SIDE, -LEAN_DOWN, 0.0])
+
+
+def _turn(d, k, ang):
+    c, s = np.cos(ang)[:, None], np.sin(ang)[:, None]
+    return d * c + np.cross(k, d) * s + k * (k * d).sum(axis=1, keepdims=True) * (1 - c)
 
 
 NO_VITAL = (0.0, 0.0, 0.0)
@@ -418,22 +502,81 @@ def droop(points, opening, stress, vital=NO_VITAL, stress2=NO_STRESS2):
     w = wilt_of(stress, vital, stress2)
     if w <= 0:
         return p.copy()
+    dry, cold, lean = stress[1], stress[2], stress2[2]
     opening = np.zeros((len(p), 6)) if opening is None else np.asarray(opening, dtype=float)
     pivot, axis = opening[:, :3], opening[:, 3:]
     kind = np.linalg.norm(axis, axis=1)
-    out = p + _droop_slump(p, w)  # noqa
+    out = p + _droop_slump(p, w, lean)  # noqa
     piece = kind > 0.5
     if piece.any():
         a = axis[piece] / kind[piece, None]
+        kp = kind[piece]
+        d = p[piece] - pivot[piece]
+        h = (d * a).sum(axis=1)
+        r = d - h[:, None] * a
+        rl = np.linalg.norm(r, axis=1)
+        curl = (kp > 1.5) & (dry > 0) & (rl > 1e-4)
+        if curl.any():   # too dry: the leaf rolls up, more toward its tip
+            ck = np.cross(r[curl] / rl[curl, None], a[curl])
+            ck /= np.linalg.norm(ck, axis=1, keepdims=True)
+            d[curl] = _turn(d[curl], ck, dry * CURL * rl[curl])
+        shut = (kp < 1.5) & (cold > 0)
+        if shut.any():   # too cold: the flower closes back toward a bud
+            u = 1 - SHUT * cold
+            d[shut] = (a[shut] * (h[shut] + (1 - u) * BUD_LIFT * rl[shut])[:, None]
+                       + r[shut] * (BUD_CLOSED + (1 - BUD_CLOSED) * u))
         k = np.cross(a, [0.0, 1.0, 0.0])
         kl = np.linalg.norm(k, axis=1)
         k = np.where(kl[:, None] > 0.1, k / np.maximum(kl, 1e-12)[:, None], [1.0, 0.0, 0.0])
-        ang = -w * np.where(kind[piece] < 1.5, DROOP_HEAD, DROOP_LEAF)
-        d = p[piece] - pivot[piece]
-        c, s = np.cos(ang)[:, None], np.sin(ang)[:, None]
-        d = d * c + np.cross(k, d) * s + k * (k * d).sum(axis=1, keepdims=True) * (1 - c)
-        out[piece] = pivot[piece] + _droop_slump(pivot[piece], w) + d
+        ang = -w * np.where(kp < 1.5, DROOP_HEAD, DROOP_LEAF)
+        out[piece] = pivot[piece] + _droop_slump(pivot[piece], w, lean) + _turn(d, k, ang)
     return out
+
+
+def _cell_hash(q):
+    p3 = ((np.asarray(q, np.float32) * np.float32(0.1031)) % np.float32(1.0)).astype(np.float32)
+    p3 = (p3 + (p3 * (p3[:, [1, 2, 0]] + np.float32(33.33))).sum(axis=1, keepdims=True, dtype=np.float32)).astype(np.float32)
+    return (((p3[:, 0] + p3[:, 1]) * p3[:, 2]) % np.float32(1.0)).astype(np.float32)
+
+
+def torn(rest, part_ids, opening, stress2=NO_STRESS2):
+    """GLSL torn in NumPy: which points (at their opened rest places) are torn away (hidden)."""
+    rest = np.asarray(rest, float)
+    part = np.asarray(part_ids, float)
+    opening = np.zeros((len(rest), 6)) if opening is None else np.asarray(opening, float)
+    wind = stress2[2]
+    if wind <= 0:
+        return np.zeros(len(rest), bool)
+    rel = rest - opening[:, :3]
+    far = _smooth(TEAR_FROM[0], TEAR_FROM[1], np.linalg.norm(rel, axis=1))
+    leafy = (np.abs(part - LEAF_ID) < 0.5) & (np.linalg.norm(opening[:, 3:], axis=1) >= 1.5)
+    return leafy & (_cell_hash(np.floor(rel * TEAR_CELL) + 7.0) < np.float32(TEAR_MAX * wind) * far)
+
+
+def drop_of(stress, vital=NO_VITAL):
+    return max(vital[0], SHED_GARDEN * float(_smooth(0.9, 1.0, np.array([max(stress)]))[0]))
+
+
+def shed(points, rest, part_ids, opening, stress, vital=NO_VITAL):
+    """GLSL shed in NumPy: loose petal cells (of a plant this stressed) moved toward the soil."""
+    p = np.asarray(points, float).copy()
+    rest = np.asarray(rest, float)
+    part = np.asarray(part_ids, float)
+    drop = drop_of(stress, vital)
+    petal = (part > PETAL_IDS[0] - 0.5) & (part < PETAL_IDS[1] + 0.5)
+    if drop <= 0 or not petal.any():
+        return p
+    opening = np.zeros((len(p), 6)) if opening is None else np.asarray(opening, float)
+    cell = np.floor((rest[petal] - opening[petal, :3]) * SHED_CELL)
+    f = np.clip((drop - 0.9 * _cell_hash(cell + 3.0)) * SHED_SHARP, 0.0, 1.0)
+    q = p[petal]
+    out2 = q[:, [0, 2]] - np.array([_STEMS[0], _STEMS[2]])
+    jit = np.stack([_cell_hash(cell + 11.0), _cell_hash(cell + 23.0)], axis=1) - 0.5
+    land = np.stack([q[:, 0] + SHED_SPREAD * (out2[:, 0] + jit[:, 0]),
+                     GROUND + 0.05 + 0.06 * (rest[petal, 1] - opening[petal, 1]),
+                     q[:, 2] + SHED_SPREAD * (out2[:, 1] + jit[:, 1])], axis=1)
+    p[petal] = q + (land - q) * (f * f)[:, None]
+    return p
 
 
 def symptom_colors(points, colors, part_ids, seeds, opening, stress, t, vital=NO_VITAL, stress2=NO_STRESS2):
@@ -447,28 +590,42 @@ def symptom_colors(points, colors, part_ids, seeds, opening, stress, t, vital=NO
     wet, dry, cold, hot = stress
     hungry, overfed, wind = stress2[:3]
     n = len(p)
-    amt = np.zeros((n, 4))
+    amt, amt2 = np.zeros((n, 4)), np.zeros((n, 4))
     dark = np.ones(n)
     low = 1 - _smooth(GROUND + 0.4, GROUND + 2.2, p[:, 1])
-    leafy = np.linalg.norm(opening[:, 3:], axis=1) > 1.5
-    edge = np.where(leafy, _smooth(0.10, 0.35, np.linalg.norm(p - opening[:, :3], axis=1)), 0.0)
+    base = 1 - _smooth(GROUND + 0.05, GROUND + 0.6, p[:, 1])
+    kind = np.linalg.norm(opening[:, 3:], axis=1)
+    dist = np.linalg.norm(p - opening[:, :3], axis=1)
+    leafy = kind > 1.5
+    edge = np.where(leafy, _smooth(0.10, 0.35, dist), 0.0)
+    tip = np.where(leafy, _smooth(0.55, 0.85, dist), 0.0)
+    mid = np.where(leafy, _smooth(0.15, 0.35, dist) * (1 - _smooth(0.55, 0.75, dist)), 0.0)
     patch = 0.6 + 0.4 * (((s * 53.0) % 1.0) >= 0.55)
+    mottle = 0.55 + 0.45 * (((s * 17.0) % 1.0) >= 0.35)
     leaf, stem, root = (np.abs(part - LEAF_ID) < 0.5, np.abs(part - STEM_ID) < 0.5, np.abs(part - ROOTS_ID) < 0.5)
     bloom = (part > 0.5) & ~leaf & ~stem & ~root
-    amt[leaf, 0] = np.maximum(wet * (0.25 + 0.75 * low) * patch, 0.75 * hungry * (0.4 + 0.6 * low))[leaf]
-    amt[leaf, 1] = np.maximum(np.maximum(dry * (0.25 + 0.75 * edge), 0.8 * hot * edge),
-                              np.maximum(overfed * (0.2 + 0.8 * edge), 0.6 * wind * edge * patch))[leaf]
-    dark[leaf] = 1 - 0.3 * cold
+    amt[leaf, 0] = np.maximum(wet * (0.25 + 0.75 * low) * patch, 0.85 * hungry * (0.4 + 0.6 * low) * mottle)[leaf]
+    amt[leaf, 1] = np.maximum(np.maximum(dry * (0.25 + 0.75 * edge), 0.25 * hot * edge), 0.6 * wind * edge * patch)[leaf]
+    amt[leaf, 3] = 0.35 * dry
+    amt2[leaf, 1] = 0.6 * cold
+    amt2[leaf, 2] = (0.8 * hot * mid * patch)[leaf]
+    amt2[leaf, 3] = (0.85 * overfed * tip)[leaf]
+    dark[leaf] = (1 - 0.3 * cold) * (1 - 0.2 * overfed)
     amt[stem, 0] = np.maximum(0.4 * wet * low, 0.35 * hungry)[stem]
-    dark[stem] = 1 - 0.2 * cold
+    amt[stem, 1] = (0.7 * wet * base)[stem]
+    amt2[stem, 1] = 0.45 * cold
+    dark[stem] = ((1 - 0.2 * cold) * (1 - 0.45 * wet * base))[stem]
     amt[root, 1] = max(0.85 * wet, 0.5 * overfed)
     dark[root] = 1 - 0.45 * wet - 0.2 * overfed
-    amt[bloom, 3] = max(0.6 * hot, 0.45 * hungry)
-    amt[bloom, 1] = (0.35 * wind * patch)[bloom]
-    dark[bloom] = 1 - 0.15 * cold
+    petal_tip = np.where(kind > 0.5, _smooth(0.35, 0.75, dist), 1.0)
+    amt[bloom, 3] = max(0.3 * hot, 0.45 * hungry, 0.3 * dry)
+    amt[bloom, 1] = (0.55 * wind * (((s * 37.0) % 1.0) >= 0.7))[bloom]
+    amt2[bloom, 0] = (0.8 * hot * petal_tip)[bloom]
+    dark[bloom] = (1 - 0.15 * cold) * (1 - 0.25 * dry)
     above = ~root & (p[:, 1] > GROUND)
-    amt[above, 2] = cold
-    spark = np.where(above, cold * (((s * 91.0 + t * 0.35) % 1.0) >= 0.985) * 0.6, 0.0)
+    frost = _smooth(0.55, 1.0, np.array([cold]))[0]
+    amt[above, 2] = frost
+    spark = np.where(above, frost * (((s * 91.0 + t * 0.35) % 1.0) >= 0.985) * 0.6, 0.0)
     down, rest, poor = vital
     if any(vital):
         for where, brown, fade, darker, dim in ((leaf, 0.75, 0.7, 0.25, 0.15), (stem, 0.7, 0.6, 0.2, 0.15),
@@ -480,8 +637,12 @@ def symptom_colors(points, colors, part_ids, seeds, opening, stress, t, vital=NO
     mix = lambda a, b, k: a + (np.asarray(b) - a) * k[:, None]  # noqa: E731
     c = mix(c, YELLOW, amt[:, 0])
     c = mix(c, BROWN, amt[:, 1])
+    c = mix(c, SCORCH, amt2[:, 2])
+    c = mix(c, BURN, amt2[:, 3])
+    c = mix(c, PURPLE, amt2[:, 1])
     g = c @ np.array([0.3, 0.59, 0.11])
     c = mix(c, g[:, None] + (np.asarray(FADED) - g[:, None]) * 0.35, amt[:, 3])
+    c = mix(c, BLEACH, amt2[:, 0])
     c *= dark[:, None]
     return mix(c, FROST, 0.3 * amt[:, 2]) + spark[:, None]
 
@@ -576,13 +737,13 @@ def fill_lit(colors, fill):
 # Fragment side: the growing glow and the lit-up part; fade the color's
 # opacity; drop points that are invisible (not grown yet, or blown away).
 FRAG_DEC = ("//VTK::Color::Dec\nin float fadeVis;\nin float growShow;\nin float growGlow;\nin float hiLift;\n"
-            "in vec3 lampM;\nin vec3 lampA;\nin float lampF;\nin vec4 symAmt;\nin float symDark;\nin float symSpark;\n" + GLSL_SYMPTOM.split("vec3 symptomColor")[0].split("float wiltOf")[0]
+            "in vec3 lampM;\nin vec3 lampA;\nin float lampF;\nin vec4 symAmt;\nin vec4 symAmt2;\nin float symDark;\nin float symSpark;\n" + GLSL_SYMPTOM.split("vec3 symptomColor")[0].split("float wiltOf")[0]
             + "vec3 symptomColor" + GLSL_SYMPTOM.split("vec3 symptomColor")[1] + GLSL_LAMP)
 # The weather's light (geometry/weather.py "light"): every color times uLight.
 # (only the diffuse color carries the points' colors here: the ambient one is black, and must stay so)
 LIGHT = ("  ambientColor *= uLight;\n"
-         "  diffuseColor = (symptomColor(diffuseColor, symAmt, symDark, symSpark) * lampM + lampA) * uLight;\n")
-LIGHT = LIGHT.replace("(symptomColor(diffuseColor, symAmt, symDark, symSpark) * lampM", "(fillLit(symptomColor(diffuseColor, symAmt, symDark, symSpark), lampF) * lampM")
+         "  diffuseColor = (symptomColor(diffuseColor, symAmt, symAmt2, symDark, symSpark) * lampM + lampA) * uLight;\n")
+LIGHT = LIGHT.replace("(symptomColor(diffuseColor, symAmt, symAmt2, symDark, symSpark) * lampM", "(fillLit(symptomColor(diffuseColor, symAmt, symAmt2, symDark, symSpark), lampF) * lampM")
 FRAG_IMPL = ("//VTK::Color::Impl\n" + LIGHT +
              f"  ambientColor = mix(ambientColor, {GROW_COLOR}, 0.55*growGlow);\n"
              f"  diffuseColor = mix(diffuseColor, {GROW_COLOR}, 0.55*growGlow);" + HI_FRAG + "\n"
@@ -590,7 +751,7 @@ FRAG_IMPL = ("//VTK::Color::Impl\n" + LIGHT +
 
 # Declarations (point layer / hair layer).
 OPEN_DEC = "in vec3 openPivot;\nin vec3 openAxis;\n" + GLSL_OPEN
-SYM_DEC = ("out vec4 symAmt;\nout float symDark;\nout float symSpark;\nout vec3 lampM;\nout vec3 lampA;\nout float lampF;\n" + GLSL_SYMPTOM.split("vec3 symptomColor")[0]
+SYM_DEC = ("out vec4 symAmt;\nout vec4 symAmt2;\nout float symDark;\nout float symSpark;\nout vec3 lampM;\nout vec3 lampA;\nout float lampF;\n" + GLSL_SYMPTOM.split("vec3 symptomColor")[0]
            + GLSL_LAMP)
 # The lamp on a point (at its rest place), for the fragment side: color * lampM + lampA.
 LAMP = "\n  lampM = lampMul(vertexMC.xyz, uLamp, uBounce);\n  lampA = lampAdd(vertexMC.xyz, uLamp);\n  lampF = uFill;\n"
@@ -602,21 +763,22 @@ HAIR_DEC = ("//VTK::PositionVC::Dec\nin float seed;\nin vec3 hairVec;\nin float 
 # Body: reshape the rest position as the piece opens (GLSL_OPEN), compute the
 # moved position, then make VTK's own code use it in place of the rest
 # position `vertexMC` (an input, so it can't be assigned).
-SYM = ("  vec3 sunk = droop(opened.xyz, openPivot, openAxis, uStress, uStress2, uVital);\n"
-       "  symAmt = symptomAmounts(opened.xyz, partId, seed, openPivot, openAxis, uStress, uStress2, uVital, uT, symDark, symSpark);\n")
+SYM = ("  vec3 sunk = shed(droop(opened.xyz, openPivot, openAxis, uStress, uStress2, uVital), opened.xyz, partId, openPivot, uStress, uVital);\n"
+       "  symAmt = symptomAmounts(opened.xyz, partId, seed, openPivot, openAxis, uStress, uStress2, uVital, uT, symDark, symSpark, symAmt2);\n")
+TORN = "\n  growShow *= 1.0 - torn(opened.xyz, partId, openPivot, openAxis, uStress2);"
 POINT_IMPL = ("vec4 opened = openUp(vertexMC.xyz, openPivot, openAxis, born, uGrow);\n" + SYM + LAMP +
-              "  vec3 movedP = mix(sunk, displaceRest(sunk, seed, uT) + gustOffset(sunk, uGust, uT), uSway);" + GROW + _hi("partId") + WIND + HI_FRONT)
+              "  vec3 movedP = mix(sunk, displaceRest(sunk, seed, uT) + gustOffset(sunk, uGust, uT), uSway);" + GROW + TORN + _hi("partId") + WIND + HI_FRONT)
 HAIR_IMPL = ("vec4 opened = openUp(vertexMC.xyz, openPivot, openAxis, born, uGrow);\n" + SYM + LAMP +
              "  vec3 movedP = mix(sunk, displaceRest(sunk, seed, uT) + gustOffset(sunk, uGust, uT), uSway)"
              " + hairTip * opened.w * hairOffset(hairVec, seed, uT);"
-             + GROW + _hi("partId") + WIND + HI_FRONT)
+             + GROW + TORN + _hi("partId") + WIND + HI_FRONT)
 
 
 # --- Roots (geometry/roots.py): they grow into the soil ------------------------
 # They sway like the rest of the plant (displaceRest), blown away by the
 # same wind as the bouquet, and grow like it (GROW).
 ROOT_DEC = "//VTK::PositionVC::Dec\nin float seed;\n" + GROW_DEC + HI_DEC + GLSL_MOTION + GLSL_GUST + SYM_DEC + GLSL_FADE
-ROOT_IMPL = (LAMP + f"\n  symAmt = symptomAmounts(vertexMC.xyz, {ROOTS_ID:.1f}, seed, vec3(0.0), vec3(0.0), uStress, uStress2, uVital, uT, symDark, symSpark);"
+ROOT_IMPL = (LAMP + f"\n  symAmt = symptomAmounts(vertexMC.xyz, {ROOTS_ID:.1f}, seed, vec3(0.0), vec3(0.0), uStress, uStress2, uVital, uT, symDark, symSpark, symAmt2);"
              "\n  vec3 movedP = mix(vertexMC.xyz, displaceRest(vertexMC.xyz, seed, uT) + gustOffset(vertexMC.xyz, uGust, uT), uSway);" + GROW + _hi(f"{ROOTS_ID}.0") + WIND + HI_FRONT)
 ROOT_FRAG_DEC, ROOT_FRAG_IMPL = FRAG_DEC, FRAG_IMPL
 
@@ -657,6 +819,9 @@ SNOW_TOP, SNOW_SIDE = (0.68, 0.70, 0.73), (0.54, 0.56, 0.60)
 # two browns with dark gaps between, and a thin rim of it down the sides;
 # it darkens a little when wet, and snow settles on it like on the soil.
 MULCH_DARK, MULCH_LIGHT, MULCH_GAP = (0.30, 0.17, 0.09), (0.58, 0.38, 0.21), (0.10, 0.06, 0.04)
+# Salt crust (an overfed plant, uSalt 0..1 = its overfed stress): fertilizer salts dry
+# out as white patches on the top face, more and wider the more overfed it is.
+SALT = (0.86, 0.85, 0.80)
 # The snow lies in drifts: a smooth noise over the picture (soilNoise) says
 # where it is thicker, and the stones (brighter) poke through it longest.
 GLSL_SOIL_WEATHER = f"""
@@ -667,7 +832,7 @@ float soilNoise(vec2 p) {{
   return mix(mix(soilHash(i), soilHash(i + vec2(1.0, 0.0)), f.x),
              mix(soilHash(i + vec2(0.0, 1.0)), soilHash(i + vec2(1.0, 1.0)), f.x), f.y);
 }}
-vec3 soilWeather(vec3 c, float depth, vec2 uv, float wet, float snow, float puddle, float crack, float mulch, vec3 pos) {{
+vec3 soilWeather(vec3 c, float depth, vec2 uv, float wet, float snow, float puddle, float crack, float mulch, vec3 pos, float salt) {{
   bool top = depth < {SOIL_TOP_FACE + 0.5:.1f};
   float d = top ? 0.0 : depth;
   float bright = dot(c, vec3(0.3, 0.59, 0.11));
@@ -682,6 +847,11 @@ vec3 soilWeather(vec3 c, float depth, vec2 uv, float wet, float snow, float pudd
     c = mix(c, {_C(PARCHED)}, 0.5 * crack * (top ? 1.0 : 1.0 - smoothstep(0.0, 0.15, d)));
     float n = soilNoise(uv * 26.0 + 11.0) + 0.5 * soilNoise(uv * 61.0);
     if (top) c *= 1.0 - 0.8 * crack * (1.0 - smoothstep(0.0, 0.035, abs(n - 0.75)));
+  }}
+  if (top && salt > 0.0) {{      // overfed: white salt crust in patches
+    float n = 0.7 * soilNoise(uv * 48.0 + 5.0) + 0.3 * soilNoise(uv * 150.0);
+    float crust = smoothstep(0.0, 0.08, n - (1.0 - 0.42 * salt));
+    c = mix(c, {_C(SALT)} * (0.85 + 0.25 * soilNoise(uv * 210.0 + 2.0)), 0.75 * crust);
   }}
   if (mulch > 0.0) {{             // mulched: bark chips over the top, a rim down the sides
     vec2 at = top ? pos.xz : vec2(pos.x + pos.z, pos.y);   // (by its place: the picture's coordinates are stretched)
@@ -728,7 +898,7 @@ SOIL_DEC = "//VTK::PositionVC::Dec\nin float soilDepth;\nout float soilDepthV;\n
 SOIL_FRAG_DEC = "//VTK::TCoord::Dec\nin float soilDepthV;\nin vec3 soilPosV;\n" + GLSL_SOIL + GLSL_SOIL_WEATHER + GLSL_LAMP
 # In place of VTK's own texture code: the two pictures (textures earthOld and earthNew).
 SOIL_FRAG_IMPL = ("  vec4 earth = mix(texture(earthOld, tcoordVCVSOutput), texture(earthNew, tcoordVCVSOutput), uSoilMix);\n"
-                  "  vec3 weathered = soilWeather(soilColor(earth, uHi, uHiAmt), soilDepthV, tcoordVCVSOutput, uWet, uSnow, uPuddle, uCrack, uMulch, soilPosV);\n"
+                  "  vec3 weathered = soilWeather(soilColor(earth, uHi, uHiAmt), soilDepthV, tcoordVCVSOutput, uWet, uSnow, uPuddle, uCrack, uMulch, soilPosV, uSalt);\n"
                   f"  gl_FragData[0] = vec4(lampPool(weathered, soilPosV, soilDepthV < {SOIL_TOP_FACE + 0.5:.1f}, uLamp) * uLight, 1.0);")
 
 # --- The roots' dark edge (ROOT_EDGE_Z above) ------------------------------------

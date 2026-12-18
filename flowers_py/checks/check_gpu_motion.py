@@ -7,7 +7,8 @@ displace too). Reports how many pixels differ. Fully grown, and part-way
 through growing (growth clock g): the buds swelling and opening and the
 leaves unrolling (render.motion.open_up, the points not yet born hidden).
 And in the weather's wind (gust: render.motion.gust_offset leans the plant),
-and stressed (render.motion.droop wilts it, symptom_colors colors it).
+and stressed (render.motion.droop wilts it, symptom_colors colors it, shed drops
+petals, torn hides wind-torn leaf cells).
 
     python checks/check_gpu_motion.py [flower] [--save DIR]
 """
@@ -20,7 +21,7 @@ import pyvista as pv
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from geometry.scene import build_scene  # noqa: E402
-from render.motion import ROOTS_ID, displace, droop, hair_tips, open_up, symptom_colors  # noqa: E402
+from render.motion import ROOTS_ID, displace, droop, hair_tips, open_up, shed, symptom_colors, torn  # noqa: E402
 from render.viewer import SceneLayer  # noqa: E402
 from render.viewer import FlowerView, point_mesh, point_size_for  # noqa: E402
 
@@ -75,8 +76,15 @@ def cpu_image(data, t, grow=None, gust=0.0, stress=NONE, vital=NO_VITAL, stress2
         d["hair_tip_colors"] = symptom_colors(hp, d["hair_tip_colors"], d["hair_part_ids"], d["hair_seeds"], d["hair_opened"], stress, t, vital, stress2)
         d["root_colors"] = symptom_colors(d["root_points"], d["root_colors"], np.full(len(d["root_points"]), ROOTS_ID),
                                           d["root_seeds"], None, stress, t, vital, stress2)
-        d["points"] = droop(d["points"], d["opened"], stress, vital, stress2)
-        d["hair_points"] = droop(hp, d["hair_opened"], stress, vital, stress2)
+        rest = d["points"]
+        d["points"] = shed(droop(rest, d["opened"], stress, vital, stress2), rest, d["part_ids"], d["opened"], stress, vital)
+        d["hair_points"] = shed(droop(hp, d["hair_opened"], stress, vital, stress2), hp, d["hair_part_ids"], d["hair_opened"], stress, vital)
+        keep = ~torn(rest, d["part_ids"], d["opened"], stress2)   # wind-torn leaf cells are hidden
+        hair_keep = ~torn(hp, d["hair_part_ids"], d["hair_opened"], stress2)
+        for key in ("points", "seeds", "colors"):
+            d[key] = d[key][keep]
+        for key in ("hair_points", "hair_seeds", "hair_vectors", "hair_base_colors", "hair_tip_colors"):
+            d[key] = d[key][hair_keep]
     plotter.add_mesh(point_mesh(displace(d["points"], d["seeds"], t, gust), np.clip(d["colors"], 0, 1)), scalars="rgb", rgb=True,
                      style="points", point_size=point_size_for(*SIZE), lighting=False, reset_camera=False)
     if len(d.get("root_points", ())):  # the roots, fully grown (show_scene shows them at once)

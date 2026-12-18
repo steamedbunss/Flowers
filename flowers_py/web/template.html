@@ -505,8 +505,10 @@ void main(){
   }
   // Stressed (render/motion.py GLSL_SYMPTOM): its colors, and it wilts.
   float sDark, sSpark;
-  vec4 sAmt = symptomAmounts(p, uRoot > 0.5 ? ROOTS_ID : part, s, piv, ax, uStress, uStress2, uVital, uT, sDark, sSpark);
-  if (uRoot < 0.5 && (uStress != vec4(0.0) || uStress2 != vec4(0.0) || uVital != vec3(0.0))) p = droop(p, piv, ax, uStress, uStress2, uVital);
+  vec4 sAmt2;
+  vec4 sAmt = symptomAmounts(p, uRoot > 0.5 ? ROOTS_ID : part, s, piv, ax, uStress, uStress2, uVital, uT, sDark, sSpark, sAmt2);
+  vec3 openP = p;   // its place before it wilts (torn leaves and falling petals go by it)
+  if (uRoot < 0.5 && (uStress != vec4(0.0) || uStress2 != vec4(0.0) || uVital != vec3(0.0))) p = shed(droop(p, piv, ax, uStress, uStress2, uVital), openP, part, piv, uStress, uVital);
   vec3 restP = p;  // where it stands before the sway (the wind's lean goes by it)
   // Everything sways alike, roots too, so stem and roots move as one plant.
   p += uSway * 0.045 * flow(p, uT);                           // slow breathing wobble
@@ -522,6 +524,7 @@ void main(){
   // Growing (render/motion.py GROW): shown once the growth clock passes its born time, glowing for a moment.
   float age = uGrow - born;
   shown = step(0.0, age);
+  if (uRoot < 0.5) shown *= 1.0 - torn(openP, part, piv, ax, uStress2);   // wind-torn leaves (render/motion.py)
   glow = shown * (1.0 - smoothstep(0.0, uGrowGlow, age));  // GROW_GLOW s at any speed
   p += uSway * 0.0035 * vec3(sin(uT*2.3 + s*90.0), cos(uT*2.9 + s*70.0), sin(uT*1.7 + s*50.0));  // grain shimmer
   p += uSway * gustOffset(restP, uGust, uT);  // the weather's wind leans the plant (render/motion.py GLSL_GUST)
@@ -536,7 +539,7 @@ void main(){
   if (lift > 0.0) zc = -w + HI_DEPTH * (zc + w);
   gl_Position = vec4(q.x*uF/uAsp, (q.y + uShift)*uF, zc, w);
   gl_PointSize = uPs * uDist / w;
-  vec3 col = mix(lampLit(fillLit(symptomColor(aCol, sAmt, sDark, sSpark), uFill), restP, uLamp, uBounce) * uLight, vec3(1.0, 0.96, 0.86), 0.55*glow);  // in the weather's light
+  vec3 col = mix(lampLit(fillLit(symptomColor(aCol, sAmt, sAmt2, sDark, sSpark), uFill), restP, uLamp, uBounce) * uLight, vec3(1.0, 0.96, 0.86), 0.55*glow);  // in the weather's light
   col = lift > 0.0 ? mix(col, min(col * HI_GAIN + HI_LIFT, vec3(1.0)), lift) : col * (1.0 + HI_DIM * lift);
   if (uOutline > 0.5) {  // the roots' dark edge (render/motion.py ROOT_EDGE): bigger, just in front of the soil
     gl_Position.z = ROOT_EDGE_Z * w;
@@ -551,14 +554,14 @@ precision highp float;
 #else
 precision mediump float;
 #endif
-varying vec4 vC; varying vec2 vUV; varying vec2 vHi; varying float vDepth; varying vec3 vPos; uniform sampler2D uEarth, uEarthNew; uniform float uTex, uSoilMix, uWet, uSnow, uPuddle, uCrack, uLamp, uMulch;
+varying vec4 vC; varying vec2 vUV; varying vec2 vHi; varying float vDepth; varying vec3 vPos; uniform sampler2D uEarth, uEarthNew; uniform float uTex, uSoilMix, uWet, uSnow, uPuddle, uCrack, uLamp, uMulch, uSalt;
 ` + SOIL_GLSL + WEATHER.soil + WEATHER.lamp + `
 void main(){
   if (vC.a < 0.01) discard;
   if (uTex < 0.5) { gl_FragColor = vC; return; }
   // The soil: its picture, or the old one fading into the new (render/motion.py SOIL_FRAG_IMPL).
   vec4 earth = mix(texture2D(uEarth, vUV), texture2D(uEarthNew, vUV), uSoilMix);
-  vec3 weathered = soilWeather(soilColor(earth, vHi.x, vHi.y), vDepth, vUV, uWet, uSnow, uPuddle, uCrack, uMulch, vPos);  // wet, snowy, mulched
+  vec3 weathered = soilWeather(soilColor(earth, vHi.x, vHi.y), vDepth, vUV, uWet, uSnow, uPuddle, uCrack, uMulch, vPos, uSalt);  // wet, snowy, mulched
   gl_FragColor = vec4(lampPool(weathered, vPos, vDepth < -0.5, uLamp) * vC.rgb, 1.0);  // the grow lamp's pool (render/motion.py GLSL_LAMP)
 }`;
 function sh(type, src) {
@@ -575,7 +578,7 @@ function makeProgram(windGlsl) {
   const U = {}; for (const n of ['uR', 'uT', 'uF', 'uAsp', 'uPs', 'uAlpha', 'uBias', 'uHair', 'uPhase', 'uFade', 'uEdge',
                                  'uShift', 'uFrame', 'uDist', 'uRoot', 'uGrow', 'uGrowGlow', 'uHi', 'uHiAmt', 'uOutline',
                                  'uTex', 'uEarth', 'uEarthNew', 'uSoilMix', 'uPiv', 'uAx', 'uGust', 'uLight', 'uWet',
-                                 'uSnow', 'uStress', 'uPuddle', 'uCrack', 'uLamp', 'uFill', 'uBounce', 'uVital', 'uStress2', 'uMulch', 'uSway']) U[n] = gl.getUniformLocation(prog, n);
+                                 'uSnow', 'uStress', 'uPuddle', 'uCrack', 'uLamp', 'uFill', 'uBounce', 'uVital', 'uStress2', 'uMulch', 'uSalt', 'uSway']) U[n] = gl.getUniformLocation(prog, n);
   return { prog, loc, U, glsl: windGlsl };
 }
 let P = makeProgram(WIND.glsl);
@@ -2445,23 +2448,32 @@ function droopAnchor(p, a) {  // render/motion.py droop: an anchor (p, opened) o
   const [wet, dry, cold, hot, hungry, overfed, wind] = COND.stresses.map(k => conditions.stress[k]);
   const w = Math.max(dry, 0.8 * hot, 0.5 * wet, 0.6 * cold, vital[0], 0.4 * hungry, 0.6 * overfed, 0.7 * wind);
   if (w <= 0) return p;
-  const slump = (x, y, z) => {
-    const h = Math.max(y - WEATHER.ground, 0) / WEATHER.side, ox = x - COND.stems[0], oz = z - COND.stems[1], r = Math.hypot(ox, oz);
-    const dx = r > 1e-4 ? ox / r : 0, dz = r > 1e-4 ? oz / r : 0, k = w * h * h;
-    return [k * dx * COND.droopOut, -k * COND.droopDown, k * dz * COND.droopOut];
+  const add = (u, v) => [u[0] + v[0], u[1] + v[1], u[2] + v[2]], sc = (u, k) => [u[0] * k, u[1] * k, u[2] * k];
+  const dot = (u, v) => u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
+  const cross = (u, v) => [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+  const turn = (d, k, ang) => { const c = Math.cos(ang), s = Math.sin(ang); return add(add(sc(d, c), sc(cross(k, d), s)), sc(k, dot(k, d) * (1 - c))); };
+  const slump = q => {
+    const h = Math.max(q[1] - WEATHER.ground, 0) / WEATHER.side, ox = q[0] - COND.stems[0], oz = q[2] - COND.stems[1], r = Math.hypot(ox, oz);
+    const dx = r > 1e-4 ? ox / r : 0, dz = r > 1e-4 ? oz / r : 0, k = w * h * h, l = wind * h * h;
+    return [k * dx * COND.droopOut + l * COND.leanSide, -k * COND.droopDown - l * COND.leanDown, k * dz * COND.droopOut];
   };
   const kind = a.length >= 11 ? Math.hypot(a[8], a[9], a[10]) : 0;
-  if (kind < 0.5) { const m = slump(p[0], p[1], p[2]); return [p[0] + m[0], p[1] + m[1], p[2] + m[2], ...p.slice(3)]; }
-  const ax = a[8] / kind, ay = a[9] / kind, az = a[10] / kind;
-  let kx = -az, ky = 0, kz = ax;   // cross(axis, up)
-  const kl = Math.hypot(kx, ky, kz);
-  if (kl > 0.1) { kx /= kl; kz /= kl; } else { kx = 1; kz = 0; }
-  const ang = -w * (kind < 1.5 ? COND.droopHead : COND.droopLeaf), c = Math.cos(ang), s = Math.sin(ang);
-  const dx = p[0] - a[5], dy = p[1] - a[6], dz = p[2] - a[7], kd = kx * dx + ky * dy + kz * dz;
-  const cx = ky * dz - kz * dy, cy = kz * dx - kx * dz, cz = kx * dy - ky * dx;
-  const m = slump(a[5], a[6], a[7]);
-  return [a[5] + m[0] + dx * c + cx * s + kx * kd * (1 - c), a[6] + m[1] + dy * c + cy * s + ky * kd * (1 - c),
-          a[7] + m[2] + dz * c + cz * s + kz * kd * (1 - c), ...p.slice(3)];
+  if (kind < 0.5) return [...add(p, slump(p)), ...p.slice(3)];
+  const ax = sc([a[8], a[9], a[10]], 1 / kind), piv = [a[5], a[6], a[7]];
+  let d = [p[0] - piv[0], p[1] - piv[1], p[2] - piv[2]];
+  const h = dot(d, ax), r = add(d, sc(ax, -h)), rl = Math.hypot(...r);
+  if (kind > 1.5 && dry > 0 && rl > 1e-4) {   // too dry: the leaf rolls up
+    const k = cross(sc(r, 1 / rl), ax), kn = Math.hypot(...k);
+    d = turn(d, sc(k, 1 / kn), dry * COND.curl * rl);
+  } else if (kind < 1.5 && cold > 0) {        // too cold: the flower closes toward a bud
+    const u = 1 - COND.shut * cold;
+    d = add(sc(ax, h + (1 - u) * OPEN.budLift * rl), sc(r, OPEN.budClosed + (1 - OPEN.budClosed) * u));
+  }
+  let k = [-ax[2], 0, ax[0]];   // cross(axis, up)
+  const kl = Math.hypot(...k);
+  k = kl > 0.1 ? sc(k, 1 / kl) : [1, 0, 0];
+  d = turn(d, k, -w * (kind < 1.5 ? COND.droopHead : COND.droopLeaf));
+  return [...add(add(piv, slump(piv)), d), ...p.slice(3)];
 }
 const stakedNow = () => !!(sim && sim.staked);
 function movedAnchor(a, t) {  // render/motion.py displace (the roots sway like the rest; the wind leans it)
@@ -2704,7 +2716,8 @@ function frameLoop(now) {
   gl.uniform1f(P.U.uWet, wetLook(conditions.water));  // the soil darkens with its water
   gl.uniform1f(P.U.uPuddle, clamp((conditions.water - 85) / 12)); gl.uniform1f(P.U.uCrack, clamp((22 - conditions.water) / 18));  // soggy, parched
   gl.uniform1f(P.U.uSnow, weather.snow);
-  gl.uniform1f(P.U.uMulch, sim ? mulchLook(sim.active.mulch, SIM_DATA.MULCH_TIME) : 0);   // Flower Sim's mulch (geometry/stake.py)
+  gl.uniform1f(P.U.uMulch, sim ? mulchLook(sim.active.mulch, SIM_DATA.MULCH_TIME) : 0);
+  gl.uniform1f(P.U.uSalt, conditions.stress.overfed || 0);   // an overfed plant's salt crust (render/motion.py GLSL_SOIL_WEATHER)   // Flower Sim's mulch (geometry/stake.py)
 
   gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(true);
   if (frame && frame.n) {  // the box stays put while bouquets change

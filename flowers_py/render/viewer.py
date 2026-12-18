@@ -373,6 +373,7 @@ def soil_actor(soil):
     uniforms.SetUniformf("uLamp", 0.0)
     uniforms.SetUniformf("uCrack", 0.0)
     uniforms.SetUniformf("uMulch", 0.0)
+    uniforms.SetUniformf("uSalt", 0.0)
     uniforms.SetUniform3f("uLight", [1.0, 1.0, 1.0])
     return actor
 
@@ -473,11 +474,11 @@ class BoxLayer:
         if self.stake_actor is not None:   # (lighting off: the diffuse scales its colors)
             self.stake_actor.GetProperty().SetDiffuse(self._stake_light * getattr(self, "_stake_dim", 1.0))
 
-    def set_weather(self, wet, snow, light, puddle=0.0, crack=0.0, lamp=0.0, mulch=0.0):
+    def set_weather(self, wet, snow, light, puddle=0.0, crack=0.0, lamp=0.0, mulch=0.0, salt=0.0):
         """The weather on the soil (render/motion.py GLSL_SOIL_WEATHER): wet, snowy, puddled, cracked,
-        mulched; its light (the stake's too); and the grow lamp's pool on it (GLSL_LAMP lampPool)."""
+        mulched, salt-crusted (an overfed plant); its light (the stake's too); and the grow lamp's pool on it (GLSL_LAMP lampPool)."""
         values = (round(float(wet), 4), round(float(snow), 4), tuple(round(float(v), 4) for v in light),
-                  round(float(puddle), 4), round(float(crack), 4), round(float(lamp), 4), round(float(mulch), 4))
+                  round(float(puddle), 4), round(float(crack), 4), round(float(lamp), 4), round(float(mulch), 4), round(float(salt), 4))
         if self.soil_actor is None or getattr(self, "_weather", None) == values:
             return
         self._weather = values
@@ -491,6 +492,7 @@ class BoxLayer:
         uniforms.SetUniformf("uCrack", values[4])
         uniforms.SetUniformf("uLamp", values[5])
         uniforms.SetUniformf("uMulch", values[6])
+        uniforms.SetUniformf("uSalt", values[7])
 
     # -- the soil's kind (catalog.py SOILS): the old picture fades into the new one --
 
@@ -860,7 +862,8 @@ class FlowerView:
                 layer.set_uniform("uBounce", bounce)
             layer.set_light(light)
         if self.frame is not None:
-            self.frame.set_weather(self.soil_wet, w.snow, light, self.soil_puddle, self.soil_crack, lamp, self.mulch)
+            self.frame.set_weather(self.soil_wet, w.snow, light, self.soil_puddle, self.soil_crack, lamp, self.mulch,
+                                   self.stress2[1] if self.current is not None else 0.0)
             self.frame.set_stake(self.staked)
         if self.current is not None:
             self.current.set_stress(self.stress, self.stress2)
