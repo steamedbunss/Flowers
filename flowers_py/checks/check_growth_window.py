@@ -67,6 +67,14 @@ def main(save_dir):
     win.show()
     view, plotter = win.view, win.plotter
     wait_for(lambda: not win.busy and view.frame is not None and win.change is None)
+    # A black sky: no backdrop gradient, sun or clouds (render/viewer.py set_backdrop, render/weather.py).
+    # They are bright, never dim and aren't the plant, and both come back each frame unless held off.
+    black = view.set_backdrop
+    view.set_backdrop = lambda center, edge: black((0, 0, 0), (0, 0, 0))
+    view.set_backdrop(None, None)
+    view.weather_layer.set_amounts = lambda amounts: None
+    for actor in view.weather_layer.actors:
+        actor.SetVisibility(False)
     s = float(plotter.devicePixelRatioF())
 
     def save(name):
@@ -87,8 +95,9 @@ def main(save_dir):
     layer = view.current
     check("the first plant grows; the button says Growth: On",
           layer.whole and layer.grow_clock is not None and layer.grow_clock < 3
-          and win.menu.growth_button.text() == "Growth: On", f"clock {layer.grow_clock:.2f} s")
-    win.toggle_labels()
+          and win.menu.tree.toggles[("plant", "growth")], f"clock {layer.grow_clock:.2f} s")
+    if not win.labels_on:   # (they are on at first)
+        win.toggle_labels()
     fps_growing = rate()
 
     # -- the picture at moments of growth ------------------------------------------
@@ -205,7 +214,7 @@ def main(save_dir):
     check("the frame rate is the same while growing", fps_growing > 0.9 * fps_grown,
           f"{fps_growing:.0f} fps growing, {fps_grown:.0f} grown")
     key(Qt.Key_G)  # on again (for the next plant), by key
-    check("G turns growth on and off", win.growth_on and win.menu.growth_button.text() == "Growth: On")
+    check("G turns growth on and off", win.growth_on and win.menu.tree.toggles[("plant", "growth")])
     key(Qt.Key_M)  # Follow cursor again
 
     # -- a change-over ---------------------------------------------------------------------
@@ -252,7 +261,7 @@ def main(save_dir):
     after = newer.grow_clock
     two = rate_now(newer)
     check("2 turns on 2x: the button says so, the clock runs twice as fast",
-          view.grow_speed == 2 and win.menu.speed_button.text() == "2×" and abs(one - 1) < 0.05
+          view.grow_speed == 2 and win.menu.tree.tags[("plant", "speed")] == "2×" and abs(one - 1) < 0.05
           and abs(two - 2) < 0.1, f"{one:.2f} -> {two:.2f} clock s per s")
     check("... from that moment: what has grown stays", 0 <= after - before < 0.1,
           f"clock {before:.2f} -> {after:.2f} at the switch")
@@ -269,8 +278,8 @@ def main(save_dir):
     took = view.time - t0 + c0 / 2
     check("a new plant at 2x has grown in about 4 s", fast.whole and abs(took - last / 2) < 0.3
           and fast.values.get("uGrowGlow") == 0.7, f"{took:.2f} s for {last:.2f} s of growth")
-    win.menu.speed_button.click()
-    check("the 1×/2× button turns it back to 1x", view.grow_speed == 1 and win.menu.speed_button.text() == "1×"
+    win.menu.tree.click("plant", "speed")
+    check("the 1×/2× button turns it back to 1x", view.grow_speed == 1 and win.menu.tree.tags[("plant", "speed")] == "1×"
           and fast.values.get("uGrowGlow") == 0.35)
     key(Qt.Key_2)  # 2x for the saved-state check below
     newer = fast
@@ -278,10 +287,10 @@ def main(save_dir):
     # -- growth off --------------------------------------------------------------------------
     key(Qt.Key_G)
     check("G turns growth off; the plant still growing shows whole",
-          not win.growth_on and not newer.whole and win.menu.growth_button.text() == "Growth: Off")
+          not win.growth_on and not newer.whole and not win.menu.tree.toggles[("plant", "growth")])
     key(Qt.Key_2)
     check("Growth off: the 1×/2× button is greyed out and 2 does nothing",
-          not win.menu.speed_button.isEnabled() and view.grow_speed == 2)
+          not win.menu.tree.item_enabled("plant", "speed") and view.grow_speed == 2)
     win.request_scene("lily", 6)
     seen = watch_change()
     off = view.current
@@ -295,8 +304,8 @@ def main(save_dir):
     check("the choices are saved and restored", state.get("growth") is False and not win.growth_on
           and state.get("speed") == 2 and view.grow_speed == 2)
     win.restore(dict(state, growth=True, speed=1))
-    check("... both ways", win.growth_on and view.grow_speed == 1 and win.menu.speed_button.isEnabled()
-          and win.menu.speed_button.text() == "1×")
+    check("... both ways", win.growth_on and view.grow_speed == 1 and win.menu.tree.item_enabled("plant", "speed")
+          and win.menu.tree.tags[("plant", "speed")] == "1×")
     win.restore(dict(state, growth=True, speed=5))
     check("an unknown saved speed is 1x", view.grow_speed == 1)
     assert STEADY == 0 and SceneLayer.GROWN > 1000

@@ -1,24 +1,26 @@
-"""The menu floating over the 3D view, ported from the web page's HTML/CSS.
+"""The menu floating over the 3D view, ported from the web page's HTML/CSS (design B: a sidebar).
 
-    FLOWER GARDEN        [Random] [Refresh] [Growth: On] [1×] [Labels: Off] [Mode: Follow cursor]
-                                                              (status)  Lily
-                                     A star-shaped bloom with long, curling petals.
-                                                         Grows best in woodland soil
-                                     ( Type to search flowers...                  )
-                                     | Lily                                       |
-                                     | Lisianthus                                 |
+    FLOWER GARDEN                                              (status)  Lily
+    [ Flower Sim             ]               A star-shaped bloom with long, curling petals.
+    ( Type to search flowers… )                                 Grows best in woodland soil
+    ┌ Plant     Growth on · 1× ┐
+    │ Weather          Auto  ^ │    (ui/side_tree.py: several groups open, down to the
+    │  ├ Auto (forecast)  Rain │     Conditions panel (the oldest closes to make room); items on a
+    │  ├ Clear                 │     line, the chosen one lit; a closed group says its value)
+    │  └ ...                   │
+    │ Time    Auto 4× · Dusk   │
+    │ Soil  Light  View ...    │
+    └──────────────────────────┘
+    Day 2 · 14:20 · Rain ...        (ui/conditions_panel.py, under the sidebar)
+    Soil: moist · 18 °C · Happy
+    Water  ──[████]──●──  50 %        Growth ──●──┬───┬──── 3.2 / 7.8 s (ui/growth_bar.py,
+                                                             bottom middle of what is left)
 
-                  Growth  ──●───┬────┬──────┬──────────  3.2 / 7.8 s   (ui/growth_bar.py, bottom middle)
-
-  Soil: moist · 18 °C · Happy          (ui/conditions_panel.py, bottom left; above the growth
-  Water        ───[████]──●──   50 %    slider, on the left, when they don't fit side by side)
-  Temperature  ──[█████]●────   18 °C
-
-Positions follow the page's CSS (absolute offsets from the top-right corner,
-with a compact layout for windows 600 px wide or less). When the buttons
-don't fit beside the title they wrap onto more rows, and the rest moves down. Every widget is a
-child of the window, placed over the 3D view; labels let clicks through to
-the flowers like the page's `pointer-events: none`.
+The sidebar is a column on the left: the title, the Flower Sim button, the
+search field, the tree and the Conditions panel. In a narrow window (NARROW
+px or less) it folds away behind a Menu button and opens over the view.
+Every widget is a child of the window, placed over the 3D view; labels let
+clicks through to the flowers like the page's `pointer-events: none`.
 """
 from qtpy.QtCore import QEvent, QObject, QSize, Qt, QTimer, Signal
 from qtpy.QtGui import QColor, QFont, QPalette
@@ -29,9 +31,11 @@ import catalog
 from ui.conditions_panel import WIDTH as PANEL_W, ConditionsPanel
 from ui.growth_bar import GrowthBar
 from ui.loader import Loader
+from ui.side_tree import SideTree
 
 PINK = "#f3b4c3"
-NARROW = 600  # px: the page's @media (max-width: 600px)
+NARROW = 760  # px: the sidebar folds behind the Menu button in windows this wide or less (the page's too)
+COLUMN_W = 290  # px: the sidebar's width (and the Conditions panel's under it)
 ROW_HEIGHT = 38  # suggestion row: 10 px padding around 14 px text
 SOIL_LINE = 18   # "Grows best in loam" under the description; the search field moves down by it
 
@@ -229,164 +233,6 @@ class SearchBox(QObject):
             self.close()
 
 
-class WeatherList(QObject):
-    """The Weather button's list: every kind of weather (geometry/weather.py KINDS), the one now
-    ticked. A click on one chooses it; Up/Down and Enter too; Escape, or a click elsewhere, closes it."""
-
-    chosen = Signal(str)   # the kind
-
-    def __init__(self, parent, kinds, titles, name="Weather", width=150):
-        super().__init__(parent)
-        self.kinds, self.titles = list(kinds), titles
-        self.list = QListWidget(parent)
-        self.list.setStyleSheet(LIST_CSS)
-        self.list.setFocusPolicy(Qt.StrongFocus)
-        self.list.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        self.list.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        self.list.setMouseTracking(True)
-        self.list.setAccessibleName(name)
-        _shadow(self.list, 35, 12, 140)
-        for kind in self.kinds:
-            item = QListWidgetItem(titles[kind])
-            item.setSizeHint(QSize(0, ROW_HEIGHT - 4))
-            self.list.addItem(item)
-        self.list.setFixedSize(width, sum(self.list.sizeHintForRow(i) for i in range(self.list.count())) + 12)
-        self.list.itemClicked.connect(lambda item: self._choose(self.list.row(item)))
-        self.list.installEventFilter(self)
-        self.list.hide()
-        self.current = self.kinds[0]
-
-    def set_current(self, kind):
-        self.current = kind
-        for i, k in enumerate(self.kinds):
-            self.list.item(i).setText(("\u2713  " if k == kind else "     ") + self.titles[k])
-
-    def open_below(self, button):
-        g = button.geometry()
-        self.list.move(g.right() - self.list.width() + 1, g.bottom() + 8)
-        self.list.setCurrentRow(self.kinds.index(self.current))
-        self.list.show()
-        self.list.raise_()
-        self.list.setFocus(Qt.PopupFocusReason)
-
-    def close(self):
-        self.list.hide()
-
-    @property
-    def is_open(self):
-        return self.list.isVisible()
-
-    def _choose(self, row):
-        if 0 <= row < len(self.kinds):
-            self.close()
-            self.chosen.emit(self.kinds[row])
-
-    def eventFilter(self, obj, event):
-        kind = event.type()
-        if kind == QEvent.KeyPress:
-            if event.key() in (Qt.Key_Return, Qt.Key_Enter, Qt.Key_Space):
-                self._choose(self.list.currentRow())
-                return True
-            if event.key() == Qt.Key_Escape:
-                self.close()
-                return True
-        elif kind == QEvent.FocusOut:   # a click elsewhere (after any click on an item has landed)
-            QTimer.singleShot(150, self.close)
-        return False
-
-
-class LightList(QObject):
-    """The Light button's list (geometry/lighting.py): the brightness (one of Soft, Normal, Bright,
-    ticked) and the lights, each ticked on or off on its own. It stays open while you tick: a click
-    on a row (or Space / Enter on it) changes it; Escape, or a click elsewhere, closes it."""
-
-    changed = Signal(object, object)   # the brightness level, the lights ticked on (a tuple)
-
-    def __init__(self, parent):
-        super().__init__(parent)
-        from geometry import lighting
-        self.lighting = lighting
-        self.rows = ([("head", "Brightness")] + [("level", k) for k in lighting.LEVELS]
-                     + [("head", "Lights")] + [("light", k) for k in lighting.LIGHTS])
-        self.level, self.on = lighting.DEFAULT_LEVEL, set(lighting.DEFAULT_ON)
-        self.list = QListWidget(parent)
-        self.list.setStyleSheet(LIST_CSS)
-        self.list.setFocusPolicy(Qt.StrongFocus)
-        self.list.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        self.list.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        self.list.setMouseTracking(True)
-        self.list.setAccessibleName("Light")
-        _shadow(self.list, 35, 12, 140)
-        for what, key in self.rows:
-            item = QListWidgetItem(key if what == "head" else "")
-            item.setSizeHint(QSize(0, ROW_HEIGHT - (10 if what == "head" else 4)))
-            if what == "head":   # a small gray heading, not a choice
-                item.setFlags(Qt.NoItemFlags)
-                font = item.font()
-                font.setPointSizeF(max(6.0, font.pointSizeF() - 1.5))
-                item.setFont(font)
-            self.list.addItem(item)
-        self.list.setFixedSize(176, sum(self.list.sizeHintForRow(i) for i in range(self.list.count())) + 12)
-        self.list.itemClicked.connect(lambda item: self._toggle(self.list.row(item)))
-        self.list.installEventFilter(self)
-        self.list.hide()
-        self._show()
-
-    def set_state(self, level, on):
-        self.level, self.on = level, set(on)
-        self._show()
-
-    def _show(self):
-        for i, (what, key) in enumerate(self.rows):
-            item = self.list.item(i)
-            if what == "level":
-                item.setText(("\u2713  " if key == self.level else "     ") + self.lighting.LEVEL_TITLES[key])
-            elif what == "light":
-                item.setText(("\u2611  " if key in self.on else "\u2610  ") + self.lighting.TITLES[key])
-                item.setData(Qt.AccessibleTextRole, self.lighting.TITLES[key] + (", on" if key in self.on else ", off"))
-
-    def open_below(self, button):
-        g = button.geometry()
-        self.list.move(g.right() - self.list.width() + 1, g.bottom() + 8)
-        self.list.setCurrentRow(1 + self.lighting.LEVELS.index(self.level))
-        self.list.show()
-        self.list.raise_()
-        self.list.setFocus(Qt.PopupFocusReason)
-
-    def close(self):
-        self.list.hide()
-
-    @property
-    def is_open(self):
-        return self.list.isVisible()
-
-    def _toggle(self, row):
-        if not 0 <= row < len(self.rows):
-            return
-        what, key = self.rows[row]
-        if what == "level":
-            self.level = key
-        elif what == "light":
-            self.on ^= {key}
-        else:
-            return
-        self._show()
-        self.changed.emit(self.level, tuple(k for k in self.lighting.LIGHTS if k in self.on))
-
-    def eventFilter(self, obj, event):
-        kind = event.type()
-        if kind == QEvent.KeyPress:
-            if event.key() in (Qt.Key_Return, Qt.Key_Enter, Qt.Key_Space):
-                self._toggle(self.list.currentRow())
-                return True
-            if event.key() in (Qt.Key_Escape, Qt.Key_I):
-                self.close()
-                return True
-        elif kind == QEvent.FocusOut:   # a click elsewhere (after any click on an item has landed)
-            QTimer.singleShot(150, lambda: None if self.list.hasFocus() else self.close())
-        return False
-
-
 class Menu(QObject):
     """All the menu widgets, placed over `parent` (the window's central widget)."""
 
@@ -396,11 +242,11 @@ class Menu(QObject):
     labels_clicked = Signal()
     growth_clicked = Signal()
     speed_clicked = Signal()
-    weather_chosen = Signal(str)   # a kind of weather, from the Weather list
-    soil_chosen = Signal(str)      # a kind of soil, or "best", from the Soil list
-    time_chosen = Signal(str)      # dawn, day, dusk or night, from the Time list (geometry/lighting.py TIMES)
+    weather_chosen = Signal(str)   # a kind of weather, or "auto", from the Weather group
+    soil_chosen = Signal(str)      # a kind of soil, or "best", from the Soil group
+    time_chosen = Signal(str)      # dawn, day, dusk or night, or auto / auto4 (geometry/clock.py)
     sim_clicked = Signal()          # the Flower Sim / Flower Garden button (ui/window.py toggle_play)
-    lights_changed = Signal(object, object)   # the Light list: brightness level, lights on (geometry/lighting.py)
+    lights_changed = Signal(object, object)   # the Light group: brightness level, lights on (geometry/lighting.py)
 
     def __init__(self, parent):
         super().__init__(parent)
@@ -412,30 +258,11 @@ class Menu(QObject):
         self.title.setText("FLOWER GARDEN")
         _shadow(self.title, 10, 2)
 
-        self.sim_button = self._button("Flower Sim", "Flower Sim: keep a plant alive and growing with a few actions")
+        self.sim_button = self._button("Flower Sim", "Flower Sim: keep a plant alive and growing with a few actions (S)")
         self.sim_button.clicked.connect(self.sim_clicked)
-        self.random_button = self._button("Random", "Choose a random flower")
-        self.refresh_button = self._button("Refresh", "Generate another version of this flower")
-
-        self.growth_button = self._button("Growth: On", "Show each new flower growing")
-        self.speed_button = self._button("1×", "Grow twice as fast")
-        self.labels_button = self._button("Labels: Off", "Show the names of the flower's parts")
-        self.weather_button = self._button("Weather: Clear", "Choose the weather in the box")
-        self.soil_button = self._button("Soil: Best", "Choose the soil the flowers grow in")
-        self.time_button = self._button("Time: Day", "Choose the time of day (T: the next one)")
-        self.light_button = self._button("Light: Normal", "Choose the lights in the box (I)")
-        self.mode_button = self._button("Mode: Follow cursor", "Move the cursor to tilt the flower")
-        self.random_button.clicked.connect(self.random_clicked)
-        self.refresh_button.clicked.connect(self.refresh_clicked)
-        self.growth_button.clicked.connect(self.growth_clicked)
-        self.speed_button.clicked.connect(self.speed_clicked)
-        self.labels_button.clicked.connect(self.labels_clicked)
-        self.weather_button.clicked.connect(self._toggle_weather_list)
-        self.soil_button.clicked.connect(self._toggle_soil_list)
-        self.time_button.clicked.connect(self._toggle_time_list)
-        self.light_button.clicked.connect(self.toggle_light_list)
-        self.mode_button.clicked.connect(self.mode_clicked)
-
+        self.menu_button = self._button("Menu", "Show the settings")
+        self.menu_button.clicked.connect(self.toggle_drawer)
+        self.drawer_open = False     # narrow windows: the sidebar is shown over the view
 
         # Loader left of the name: "Fading 0.7s" / "Done in 1.9s".
         self.status = Loader(parent, on_resize=self.layout)  # draws its own text shadow
@@ -452,21 +279,16 @@ class Menu(QObject):
         _shadow(self.soil, 12, 2)
 
         self.search = SearchBox(parent)
+        self.tree = SideTree(parent)
+        self.tree.clicked.connect(self._tree_clicked)
+        self.tree.resized.connect(self.layout)
         self.growth_bar = GrowthBar(parent)
         self.conditions = ConditionsPanel(parent)
-        from geometry.weather import KINDS, TITLES
-        self.weather_list = WeatherList(parent, KINDS, TITLES)
-        self.weather_list.chosen.connect(self.weather_chosen)
-        self.soil_list = WeatherList(parent, SOIL_CHOICES, SOIL_TITLES, name="Soil", width=200)
-        self.soil_list.chosen.connect(self.soil_chosen)
-        self.soil_list.set_current("best")
-        from geometry.lighting import TIMES, TIME_TITLES
-        self.time_titles = TIME_TITLES
-        self.time_list = WeatherList(parent, TIMES, TIME_TITLES, name="Time of day", width=130)
-        self.time_list.chosen.connect(self.time_chosen)
-        self.time_list.set_current("day")
-        self.light_list = LightList(parent)
-        self.light_list.changed.connect(self.lights_changed)
+        from geometry.lighting import TIME_TITLES
+        from geometry.clock import AUTO_TITLES
+        self.time_titles = dict(TIME_TITLES, **AUTO_TITLES)
+        self.light_level, self.lights_on = "normal", ()
+        self.growth_on, self.speed = True, 1.0
         from ui.sim_panel import HelpCard, SimPanel
         self.sim_panel = SimPanel(parent)   # Flower Sim (ui/sim_panel.py), shown in place of the Conditions panel
         self.sim_panel.hide()
@@ -474,21 +296,22 @@ class Menu(QObject):
         self.sim_panel.help_clicked.connect(self.open_help)
         self.sim_panel.resized.connect(self.layout)
         self.play = "garden"
-        self.buttons = [self.sim_button, self.random_button, self.refresh_button, self.growth_button, self.speed_button,
-                        self.labels_button, self.weather_button, self.soil_button, self.time_button, self.light_button,
-                        self.mode_button]
+        self.buttons = [self.sim_button, self.menu_button]
         self.widgets = [self.title, *self.buttons, self.status, self.name, self.description, self.soil, self.search.edit,
-                        self.growth_bar, self.conditions, self.search.list, self.weather_list.list, self.soil_list.list,
-                        self.time_list.list, self.light_list.list, self.sim_panel, *self.sim_panel.extras,
-                        self.help_card]
+                        self.tree, self.growth_bar, self.conditions, self.search.list, self.sim_panel,
+                        *self.sim_panel.extras, self.help_card]
         # Report pointer moves over the controls too (Qt only does for widgets
         # that ask), so Follow cursor keeps tracking over the menu like the page.
-        for widget in (*self.buttons, self.search.edit, self.search.list, self.search.list.viewport(),
-                       self.weather_list.list.viewport(), self.soil_list.list.viewport(), self.time_list.list.viewport(),
-                       self.light_list.list.viewport()):
+        for widget in (*self.buttons, self.search.edit, self.search.list, self.search.list.viewport()):
             widget.setMouseTracking(True)
-        self._button_texts = {}  # unwrapped button labels
         self._narrow = None
+        self._laying_out = False
+        self.set_soil("best")
+        self.set_growth(True)
+        self.set_speed(1.0)
+        self.set_labels(False)
+        self.set_mode("Mode: Follow cursor", "")
+        self.set_time("day")
 
     def _button(self, text, tip):
         button = QPushButton(text, self.parent)
@@ -497,6 +320,39 @@ class Menu(QObject):
         button.setCursor(Qt.PointingHandCursor)
         button.setFocusPolicy(Qt.TabFocus)  # keyboard focus ring only, like :focus-visible
         return button
+
+    # -- the tree (ui/side_tree.py) -----------------------------------------------------
+
+    def _tree_clicked(self, group, item):
+        if group == "plant":
+            {"random": self.random_clicked, "refresh": self.refresh_clicked, "growth": self.growth_clicked,
+             "speed": self.speed_clicked}[item].emit()
+        elif group == "weather":
+            self.weather_chosen.emit(item)
+        elif group == "time":
+            self.time_chosen.emit(item)
+        elif group == "soil":
+            self.soil_chosen.emit(item)
+        elif group == "light":
+            from geometry.lighting import LEVELS, LIGHTS
+            level, on = self.light_level, set(self.lights_on)
+            if item in LEVELS:
+                level = item
+            else:
+                on ^= {item}
+            self.lights_changed.emit(level, tuple(k for k in LIGHTS if k in on))
+        elif group == "view":
+            if item == "labels":
+                self.labels_clicked.emit()
+            elif item != self.tree.chosen.get("view"):
+                self.mode_clicked.emit()
+
+    def current(self, group):
+        """The group's chosen item ("auto" while Weather or Time is Auto)."""
+        return self.tree.chosen.get(group)
+
+    def _plant_value(self):
+        self.tree.set_value("plant", f"Growth {'on' if self.growth_on else 'off'} \u00b7 {self.speed:g}\u00d7")
 
     # -- content -------------------------------------------------------------------
 
@@ -508,90 +364,58 @@ class Menu(QObject):
         self.layout()
 
     def set_soil(self, choice):
-        """The Soil button: "best" (each flower in its own) or the kind every flower is in."""
-        title = "Best" if choice == "best" else SOIL_TITLES[choice]
-        label = "Soil: " + title
-        self._button_texts[self.soil_button] = label
-        self.soil_button.setText(label)
-        self.soil_button.setToolTip("Choose the soil the flowers grow in")
-        self.soil_button.setAccessibleName(f"Soil. Currently {SOIL_TITLES[choice].lower()}")
-        self.soil_list.set_current(choice)
-        self.layout()
+        """The Soil group: "best" (each flower in its own) or the kind every flower is in."""
+        self.tree.set_chosen("soil", choice)
+        self.tree.set_value("soil", "Best" if choice == "best" else SOIL_TITLES[choice])
 
-    def _toggle_soil_list(self):
-        if self.soil_list.is_open:
-            self.soil_list.close()
-        else:
-            self.close_lists()
-            self.soil_list.open_below(self.soil_button)
+    def set_time(self, time, title=None):
+        """The Time group: the time of day now (geometry/lighting.py TIMES), or Auto / Auto 4x (the clock
+        runs it; geometry/clock.py) with title saying the time it is."""
+        title = title or self.time_titles[time]
+        self.tree.set_chosen("time", time)
+        self.tree.set_value("time", title)
+        self.tree.set_tag("time", "auto", title.split(" \u00b7 ")[-1] if time == "auto" and " \u00b7 " in title else "")
+        self.tree.set_tag("time", "auto4", title.split(" \u00b7 ")[-1] if time == "auto4" and " \u00b7 " in title else "")
 
-    def set_time(self, time):
-        """The Time button: the time of day now (geometry/lighting.py TIMES)."""
-        title = self.time_titles[time]
-        label = "Time: " + title
-        self._button_texts[self.time_button] = label
-        self.time_button.setText(label)
-        self.time_button.setAccessibleName(f"Time of day. Currently {title.lower()}")
-        self.time_list.set_current(time)
-        self.layout()
-
-    def _toggle_time_list(self):
-        if self.time_list.is_open:
-            self.time_list.close()
-        else:
-            self.close_lists()
-            self.time_list.open_below(self.time_button)
+    def set_clock(self, text):
+        """The clock's readout on the Conditions panel ("" hides it); the panel grows a line for it."""
+        if self.conditions.set_clock(text):
+            self.layout()
 
     def close_lists(self):
-        for picker in (self.weather_list, self.soil_list, self.time_list, self.light_list):
-            picker.close()
+        self.search.close()
 
     def set_mode(self, label, description):
-        self._button_texts[self.mode_button] = label
-        self.mode_button.setText(label)
-        self.mode_button.setToolTip(description)
-        self.mode_button.setAccessibleName("Change interaction mode. Current mode: " + label.replace("Mode: ", ""))
-        self.layout()
+        mode = "drag" if "360" in label else "follow"
+        self.tree.set_chosen("view", mode)
+        self.tree.set_value("view", "Drag 360" if mode == "drag" else "Follow cursor")
 
     def set_labels(self, on):
-        label = "Labels: On" if on else "Labels: Off"
-        self._button_texts[self.labels_button] = label
-        self.labels_button.setText(label)
-        self.labels_button.setToolTip("Hide the names of the flower's parts" if on
-                                      else "Show the names of the flower's parts")
-        self.labels_button.setAccessibleName("Part labels. Currently " + ("on" if on else "off"))
-        self.layout()
+        self.tree.set_toggle("view", "labels", on)
 
     def set_weather(self, kind, title):
-        """The Weather button: the weather now; a click opens the list of them all (WeatherList)."""
-        label = "Weather: " + title
-        self._button_texts[self.weather_button] = label
-        self.weather_button.setText(label)
-        self.weather_button.setToolTip("Choose the weather in the box (W: the next one)")
-        self.weather_button.setAccessibleName(f"Weather. Currently {title.lower()}")
-        self.weather_list.set_current(kind)
-        self.layout()
+        """The Weather group: the weather now ("auto": the forecast's, title "Auto · Rain")."""
+        self.tree.set_chosen("weather", kind)
+        self.tree.set_value("weather", title)
+        self.tree.set_tag("weather", "auto", title.split(" \u00b7 ")[-1] if kind == "auto" else "")
 
     def set_play(self, play):
         """The Garden ("garden") or Flower Sim ("sim"): the title, the button that switches, and what shows.
-        Flower Sim hides what would set the plant or its weather (the sim does): Random, Refresh, Growth,
-        the growth speed, Weather, the search, the growth slider and the Conditions panel."""
+        Flower Sim hides what would set the plant or its weather (the sim does): the Plant, Weather and
+        Soil groups, the search, the growth slider and the Conditions panel."""
         self.play = play
         sim = play == "sim"
         self.title.setText("FLOWER SIM" if sim else "FLOWER GARDEN")
         label = "Flower Garden" if sim else "Flower Sim"
-        self._button_texts[self.sim_button] = label
         self.sim_button.setText(label)
-        self.sim_button.setToolTip("Back to the Flower Garden" if sim
-                                   else "Flower Sim: keep a plant alive and growing with a few actions")
+        self.sim_button.setToolTip("Back to the Flower Garden (S)" if sim
+                                   else "Flower Sim: keep a plant alive and growing with a few actions (S)")
         self.sim_button.setAccessibleName(self.sim_button.toolTip())
-        for widget in (self.random_button, self.refresh_button, self.growth_button, self.speed_button,
-                       self.weather_button, self.soil_button, self.search.edit, self.growth_bar, self.conditions):
+        self.tree.set_hidden_groups({"plant", "weather", "soil"} if sim else set())
+        for widget in (self.search.edit, self.growth_bar, self.conditions):
             widget.setVisible(not sim)
         if sim:
             self.search.close()
-            self.weather_list.close()
-            self.soil_list.close()
         self.sim_panel.setVisible(sim)
         if not sim:
             self.help_card.hide()
@@ -603,60 +427,45 @@ class Menu(QObject):
         self.help_card.open_card()
 
     def set_lights(self, level, on):
-        """The Light button and its list: the lights now (geometry/lighting.py)."""
-        from geometry.lighting import summary
-        self.light_list.set_state(level, on)
-        self.set_light(summary(on, level))
+        """The Light group: the brightness and the lights now (geometry/lighting.py)."""
+        from geometry.lighting import LIGHTS, LEVEL_TITLES
+        self.light_level, self.lights_on = level, tuple(on)
+        self.tree.set_chosen("light", level)
+        for k in LIGHTS:
+            self.tree.set_toggle("light", k, k in on)
+        self.tree.set_value("light", f"{LEVEL_TITLES[level]} \u00b7 {len(on)} on" if on else "Off")
 
     def toggle_light_list(self):
-        if self.light_list.is_open:
-            self.light_list.close()
+        """I: open (or close) the Light group."""
+        if self.tree.is_open("light") and (not self._narrow or self.drawer_open):
+            self.tree.close_group("light")
         else:
-            self.close_lists()
-            self.light_list.open_below(self.light_button)
+            self.open_group("light")
 
-    def set_light(self, title):
-        """The Light button's text: the lights now (geometry/lighting.py summary)."""
-        label = "Light: " + title
-        self._button_texts[self.light_button] = label
-        self.light_button.setText(label)
-        self.light_button.setAccessibleName(f"Light. Currently {title.lower()}")
-
-    def _toggle_weather_list(self):
-        if self.weather_list.is_open:
-            self.weather_list.close()
-        else:
-            self.close_lists()
-            self.weather_list.open_below(self.weather_button)
+    def open_group(self, key):
+        """Open this group of the sidebar (narrow: the drawer too)."""
+        if self._narrow and not self.drawer_open:
+            self.toggle_drawer()
+        self.tree.open_group(key)
 
     def set_growth(self, on):
-        label = "Growth: On" if on else "Growth: Off"
-        self._button_texts[self.growth_button] = label
-        self.growth_button.setText(label)
-        self.growth_button.setToolTip("Show new flowers whole, blown in by the wind" if on
-                                      else "Show each new flower growing")
-        self.growth_button.setAccessibleName("Growth. Currently " + ("on" if on else "off"))
-        self.layout()
+        self.growth_on = on
+        self.tree.set_toggle("plant", "growth", on)
+        self._plant_value()
 
     def set_speed(self, speed, growth_on=True):
-        """The speed button (1× / 2×): how fast plants grow; greyed out while Growth is off
+        """The growth speed (1× / 2×): how fast plants grow; greyed out while Growth is off
         (nothing grows but the roots, which keep the speed chosen)."""
-        label = f"{speed:g}×"
-        self._button_texts[self.speed_button] = label
-        self.speed_button.setText(label)
-        self.speed_button.setEnabled(growth_on)
-        self.speed_button.setCursor(Qt.PointingHandCursor if growth_on else Qt.ArrowCursor)
-        self.speed_button.setToolTip(("Grow at the normal speed" if speed > 1 else "Grow twice as fast") if growth_on
-                                     else "Growth speed (turn Growth on to change it)")
-        self.speed_button.setAccessibleName(f"Growth speed. Currently {speed:g} times")
-        self.layout()
+        self.speed = speed
+        self.tree.set_tag("plant", "speed", f"{speed:g}\u00d7")
+        self.tree.set_enabled_item("plant", "speed", growth_on)
+        self._plant_value()
 
     def avoid_rects(self, pad=4):
         """Where the menu is (logical px, x0, y0, x1, y1): the part labels keep clear of it."""
         rects = []
         for widget in (*self.buttons, self.status, self.name, self.description, self.soil, self.search.edit,
-                       self.conditions, self.weather_list.list, self.soil_list.list, self.time_list.list, self.light_list.list,
-                       self.sim_panel, *self.sim_panel.extras,
+                       self.tree, self.conditions, self.search.list, self.sim_panel, *self.sim_panel.extras,
                        self.help_card):
             if widget.isVisible():
                 g = widget.geometry()
@@ -665,11 +474,10 @@ class Menu(QObject):
 
     def set_locked(self, locked):
         """While a new scene is being made: search, Random and Refresh are disabled."""
-        if locked and any(w.hasFocus() for w in (self.search.edit, self.random_button, self.refresh_button)):
+        if locked and self.search.edit.hasFocus():
             self.parent.setFocus()  # not on to the next control, where Space would press it
-        for button in (self.random_button, self.refresh_button):
-            button.setEnabled(not locked)
-            button.setCursor(Qt.WaitCursor if locked else Qt.PointingHandCursor)
+        for item in ("random", "refresh"):
+            self.tree.set_enabled_item("plant", item, not locked)
         self.search.set_enabled(not locked)
 
     def raise_all(self):
@@ -678,77 +486,93 @@ class Menu(QObject):
         if self.search.list.isVisible():
             self.search.list.raise_()
 
+    def toggle_drawer(self):
+        """Narrow windows: show or hide the sidebar over the view (the Menu button)."""
+        self.drawer_open = not self.drawer_open
+        self.menu_button.setText("Close" if self.drawer_open else "Menu")
+        self.menu_button.setToolTip("Hide the settings" if self.drawer_open else "Show the settings")
+        self.layout()
+
     # -- layout (the page's CSS) -----------------------------------------------------
 
-    def _layout_header(self, w, margin, top, gap, narrow):
-        """Title left, buttons right; the buttons wrap onto more rows when
-        they don't fit beside the title (the page's flex-wrap, justify-content
-        flex-end): each row takes the next buttons that fit, right-aligned, at
-        their natural width (a button wider than a whole row gets the row and
-        its text wraps). In a narrow window the title takes two lines. The
-        title and the first row are centered on each other. Returns how much
-        taller than one row the header is (the menu below moves down by that)."""
-        pad_x, pad_y = (8, 7) if narrow else (12, 8)
-        buttons = [b for b in self.buttons if not b.isHidden()]
-        texts = [self._button_texts.get(b, b.text()) for b in buttons]
-        for b, text in zip(buttons, texts):
-            self._button_texts[b] = text
-            b.ensurePolished()
-        fm_title = self.title.fontMetrics()
-        title_text = self.title.text() or "FLOWER GARDEN"
-        bfm = [b.fontMetrics() for b in buttons]
-        t_w = (max(fm_title.horizontalAdvance(word) for word in title_text.split()) if narrow
-               else fm_title.horizontalAdvance(title_text)) + 4
-        self.title.setWordWrap(narrow)
-        title_h = self.title.heightForWidth(t_w) if narrow else self.title.sizeHint().height()
-        actions_w = max(w - 2 * margin - t_w - gap, 1)
-
-        widths, heights = [], []
-        for b, fm, text in zip(buttons, bfm, texts):
-            bw = min(fm.horizontalAdvance(text) + 2 * pad_x + 4, actions_w)
-            lines = _wrap(fm, text, bw - 2 * pad_x - 4)
-            b.setText("\n".join(lines))
-            widths.append(bw)
-            heights.append(len(lines) * fm.lineSpacing() + 2 * pad_y + 2)
-
-        rows, row, used = [], [], 0
-        for i, bw in enumerate(widths):
-            if row and used + gap + bw > actions_w:
-                rows.append(row)
-                row, used = [], 0
-            used = bw if not row else used + gap + bw
-            row.append(i)
-        rows.append(row)
-
-        row_hs = [max(heights[i] for i in r) for r in rows]
-        row_hs[0] = max(row_hs[0], title_h)
-        y = top
-        for r, rh in zip(rows, row_hs):
-            x = w - margin
-            for i in reversed(r):
-                x -= widths[i]
-                buttons[i].setGeometry(int(x), y + (rh - heights[i]) // 2, int(widths[i]), heights[i])
-                x -= gap
-            y += rh + gap
-        self.title.setGeometry(margin, top + (row_hs[0] - title_h) // 2, int(t_w), title_h)
-        return sum(row_hs[1:]) + gap * (len(rows) - 1)
     def layout(self):
+        if self._laying_out:   # the tree closing groups to fit asks again: once is enough
+            return
+        self._laying_out = True
+        try:
+            self._layout()
+        finally:
+            self._laying_out = False
+
+    def _layout(self):
         w, h = self.parent.width(), self.parent.height()
         narrow = w <= NARROW
         if narrow != self._narrow:
             self._narrow = narrow
             for button in self.buttons:
-                button.setStyleSheet(_button_css(narrow))
+                button.setStyleSheet(_button_css(False))
+            if not narrow:
+                self.drawer_open = False
+                self.menu_button.setText("Menu")
         margin = 16 if narrow else 28
         top = 16 if narrow else 22
-        gap = 5 if narrow else 8
+        sim = self.play == "sim"
+        col_w = min(COLUMN_W, w - 2 * margin)
+        shown = not narrow or self.drawer_open
 
-        extra = self._layout_header(w, margin, top, gap, narrow)  # more rows of buttons push the rest down
+        # The sidebar: title, Flower Sim, search, the tree (narrow: the Menu button first, the rest when open).
+        self.menu_button.setVisible(narrow)
+        title_x = margin
+        if narrow:
+            mb = self.menu_button.sizeHint()
+            self.menu_button.setGeometry(margin, top - 6, mb.width() + 8, mb.height())
+            title_x = margin + mb.width() + 18
+        title_h = self.title.sizeHint().height()
+        self.title.setGeometry(title_x, top, self.title.sizeHint().width() + 4, title_h)
+        y = top + title_h + 14
+        for widget in (self.sim_button,):
+            widget.setVisible(shown)
+        bh = self.sim_button.sizeHint().height()
+        self.sim_button.setGeometry(margin, y, col_w, bh)
+        y += bh + 10
+        edit_h = self.search.edit.sizeHint().height()
+        self.search.edit.setVisible(shown and not sim)
+        if not sim:
+            self.search.edit.setGeometry(margin, y, col_w, edit_h)
+            self.search.list.setGeometry(margin, y + edit_h + 8, col_w, self.search.list.height())
+            y += edit_h + 12
 
-        # Flower name and description: right-aligned block.
-        info_w = (w - 32) if narrow else min(360, w - 56)
+        # The growth slider: bottom middle of what the sidebar leaves (all the width when narrow).
+        left = margin if narrow else margin + col_w + 24
+        bar_w = min(640, w - left - margin)
+        bar_y = h - self.growth_bar.height() - (14 if narrow else 20)
+        self.growth_bar.setGeometry(left + (w - margin - left - bar_w) // 2, bar_y, bar_w, self.growth_bar.height())
+        # The conditions: under the sidebar (narrow: above the growth slider, all the width).
+        panel = self.conditions
+        if narrow:
+            panel.setFixedWidth(min(COLUMN_W + 40, w - 2 * margin))
+            panel.move(margin, bar_y - panel.height() - 8)
+        else:
+            panel.setFixedWidth(col_w)
+            panel.move(margin, h - panel.height() - 20)
+        # Flower Sim (ui/sim_panel.py): the dock along the bottom (no growth slider then)
+        info_w = (w - 32) if narrow else min(360, w - margin - left - 16)
         info_x = w - margin - info_w
-        info_top = (66 if narrow else 76) + extra
+        info_top = (top + 44) if narrow else top
+        self.sim_panel.place(w, h, margin, info_top, info_x - margin - 16, narrow)
+
+        # The tree, down to the Conditions panel (Flower Sim: to its dock).
+        if sim:
+            bottom = (self.sim_panel.y() if self.sim_panel.isVisible() else h) - 12
+        else:
+            bottom = (panel.y() if not narrow else bar_y - 8 - panel.height()) - 12
+        room = max(bottom - y, 80)
+        self.tree.set_room(room)   # as many groups open as fit (the oldest open close)
+        self.tree.setVisible(shown)
+        self.tree.solid = narrow
+        self.tree.setGeometry(margin, y, col_w, int(min(room, self.tree.frame_h)))
+
+        # Flower name and description: right-aligned block, top right.
         font = self.name.font()
         font.setPixelSize(int(max(24, min(34, w * 0.03))))
         font.setWeight(QFont.DemiBold)  # the page's 550 renders as Segoe UI Semibold
@@ -763,37 +587,12 @@ class Menu(QObject):
         desc_h = self.description.heightForWidth(info_w)
         self.description.setGeometry(info_x, info_top + name_h + 5, info_w, max(desc_h, 18))
         self.soil.setGeometry(info_x, info_top + name_h + 5 + max(desc_h, 18) + 3, info_w, SOIL_LINE)
+        narrow_open = narrow and self.drawer_open   # the open drawer covers the info block
+        for widget in (self.name, self.description, self.soil):
+            widget.setVisible(not narrow_open)
 
-        # Search field and suggestion list.
-        chooser_top = (158 if narrow else 178) + SOIL_LINE + extra
-        edit_h = self.search.edit.sizeHint().height()
-        self.search.edit.setGeometry(info_x, chooser_top, info_w, edit_h)
-        self.search.list.setGeometry(info_x, chooser_top + edit_h + 8, info_w, self.search.list.height())
-
-        # The growth slider: bottom middle.
-        bar_w = min(640, w - 2 * margin)
-        bar_y = h - self.growth_bar.height() - (14 if narrow else 20)
-        self.growth_bar.setGeometry((w - bar_w) // 2, bar_y, bar_w, self.growth_bar.height())
-        # The conditions: bottom left, or above the growth slider when they don't fit side by side.
-        panel = self.conditions
-        panel.setFixedWidth(min(PANEL_W, w - 2 * margin))
-        beside = margin + panel.width() + 12 <= (w - bar_w) // 2
-        panel.move(margin, h - panel.height() - (14 if narrow else 20) if beside else bar_y - panel.height() - 8)
-        # Flower Sim (ui/sim_panel.py): the dock along the bottom (no growth slider then), its mode bar top left
-        self.sim_panel.place(w, h, margin, info_top, info_x - margin - 16, narrow)
         card = self.help_card
         card.setFixedWidth(min(400, w - 2 * margin))
         card.adjustSize()
         card.move((w - card.width()) // 2, max((h - card.height()) // 2, 0))
-        if self.weather_list.is_open:   # it stays under its button
-            g = self.weather_button.geometry()
-            self.weather_list.list.move(g.right() - self.weather_list.list.width() + 1, g.bottom() + 8)
-        for picker, button in ((self.soil_list, self.soil_button), (self.time_list, self.time_button)):
-            if picker.is_open:   # it stays under its button
-                g = button.geometry()
-                picker.list.move(g.right() - picker.list.width() + 1, g.bottom() + 8)
-        if self.light_list.is_open:
-            g = self.light_button.geometry()
-            self.light_list.list.move(g.right() - self.light_list.list.width() + 1, g.bottom() + 8)
-
         self.raise_all()

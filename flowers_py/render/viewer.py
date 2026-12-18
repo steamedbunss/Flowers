@@ -579,6 +579,7 @@ class FlowerView:
         self.lights_on, self.light_level = (), DEFAULT_LEVEL
         self.time_of_day = DEFAULT_TIME   # (geometry/lighting.py TIMES)
         self.look = dict(LOOKS[DEFAULT_TIME])   # the time's look shown, easing toward the time's (ease_look)
+        self.look_target = None   # the clock's look (geometry/clock.py look_at) while Time: Auto, else None
         self._backdrop = None
         self._size = None
         self.reserve = self._reserve = 0.0   # the window's bottom kept clear (Flower Sim's dock), a fraction of its height
@@ -788,9 +789,17 @@ class FlowerView:
     def set_time_of_day(self, time, at_once=False):
         """Dawn, day, dusk or night (geometry/lighting.py LOOKS): it eases in (at_once: already there)."""
         self.time_of_day = time
+        self.look_target = None
         if at_once:
             self.look = dict(LOOKS[time])
         self._apply_weather()
+
+    def set_clock_look(self, look, name, at_once=False):
+        """Time: Auto: the clock's look now (geometry/clock.py look_at), which the look eases toward;
+        name: the time of day it is closest to."""
+        self.time_of_day, self.look_target = name, look
+        if at_once:
+            self.look = dict(look)
 
     def set_backdrop(self, center, edge):
         """A soft glow behind the box instead of black: center color in the middle of the window,
@@ -837,7 +846,7 @@ class FlowerView:
     def step_weather(self, dt, gust=None):
         """Move the weather on by dt seconds of animation (every frame); gust: the wind held there."""
         self.weather.step(dt, gust)
-        self.look = ease_look(self.look, LOOKS[self.time_of_day], dt)
+        self.look = ease_look(self.look, self.look_target or LOOKS[self.time_of_day], dt)
         self._apply_weather()
 
     def _apply_weather(self):

@@ -57,10 +57,11 @@ def main():
     # Start state.
     check("starts on Lily with its description",
           menu.name.text() == "Lily" and menu.description.text() == catalog.get("lily").description)
-    texts = [menu._button_texts.get(b, b.text()) for b in menu.buttons]
-    check("the buttons: Random, Refresh, Growth, 1×/2×, Labels, Weather, Light, Mode",
-          texts == ["Flower Sim", "Random", "Refresh", "Growth: On", "1×", "Labels: Off", "Weather: Clear", "Soil: Best", "Time: Day", "Light: Normal", "Mode: Follow cursor"],
-          " | ".join(texts))
+    summary = menu.tree.summary()
+    check("the sidebar's groups say what they are set to",
+          summary == {"plant": "Growth on · 1×", "weather": "Clear", "time": "Day", "soil": "Best",
+                      "light": "Normal · 4 on", "view": "Follow cursor"} and menu.sim_button.text() == "Flower Sim",
+          " | ".join(f"{k}: {v}" for k, v in summary.items()))
     fw = QApplication.focusWidget()
     check("nothing focused at start (no focus ring)", fw is win.canvas,
           f"focus on {type(fw).__name__ if fw else None}; window active: {win.isActiveWindow()}")
@@ -138,27 +139,26 @@ def main():
     seen, repeats = set(), 0
     for _ in range(4):
         previous = win.flower_type
-        QTest.mouseClick(menu.random_button, Qt.LeftButton)
+        menu.tree.click("plant", "random")
         wait_idle(win)
         seen.add(win.flower_type)
         repeats += win.flower_type == previous
     check("Random never repeats the current flower", repeats == 0 and len(seen) == 4, f"{len(seen)} different")
     kind, points = win.flower_type, win.view.data["points"]
-    QTest.mouseClick(menu.refresh_button, Qt.LeftButton)
+    menu.tree.click("plant", "refresh")
     wait_idle(win)
     check("Refresh keeps the flower and makes a new bouquet",
           win.flower_type == kind and menu.name.text() == catalog.get(kind).title and
           (len(points) != len(win.view.data["points"]) or not np.array_equal(points, win.view.data["points"])))
-    check("buttons don't keep keyboard focus after a click", QApplication.focusWidget() is not menu.random_button)
 
-    # Mode button.
-    QTest.mouseClick(menu.mode_button, Qt.LeftButton)
-    check("Mode button switches to Drag 360", win.controller.mode == DRAG and
-          menu._button_texts[menu.mode_button] == "Mode: Drag 360" and "360" in menu.mode_button.toolTip()
-          and win.plotter.cursor().shape() == Qt.OpenHandCursor)
-    QTest.mouseClick(menu.mode_button, Qt.LeftButton)
-    check("Mode button switches back to Follow cursor", win.controller.mode == FOLLOW and
-          menu._button_texts[menu.mode_button] == "Mode: Follow cursor")
+    # The View group's mode.
+    menu.tree.click("view", "drag")
+    check("View: Drag 360 switches the mode", win.controller.mode == DRAG and menu.current("view") == "drag"
+          and menu.tree.values["view"] == "Drag 360" and win.plotter.cursor().shape() == Qt.OpenHandCursor)
+    menu.tree.click("view", "drag")
+    check("choosing it again keeps it", win.controller.mode == DRAG)
+    menu.tree.click("view", "follow")
+    check("View: Follow cursor switches back", win.controller.mode == FOLLOW and menu.current("view") == "follow")
 
     # Labels let clicks through to the flowers; the field and buttons don't.
     check("clicks on the flower name reach the 3D view", win.canvas.childAt(menu.name.geometry().center()) is win.plotter)
@@ -166,7 +166,7 @@ def main():
 
     # Follow cursor tracks the pointer over the menu too. (Simulated events only:
     # QTest.mouseMove would move the real mouse pointer.)
-    controls = [menu.random_button, menu.refresh_button, menu.mode_button, search.edit, search.list.viewport()]
+    controls = [menu.sim_button, menu.tree, search.edit, search.list.viewport()]
     check("menu controls report pointer moves", all(w.hasMouseTracking() for w in controls))
     local = QPoint(10, 10)
     QApplication.sendEvent(search.edit, QMouseEvent(QEvent.MouseMove, QPointF(local), QPointF(search.edit.mapToGlobal(local)),
@@ -175,32 +175,33 @@ def main():
     check("pointer over the menu steers Follow cursor", abs(win.controller.target_x - expected_x) < 0.01,
           f"target {win.controller.target_x:.3f}, expected {expected_x:.3f}")
 
-    # The header at many widths: the buttons wrap onto more rows when they don't
-    # fit beside the title; nothing overlaps or runs off the edge, the title is
-    # centered on the first row, and the name and search sit below the header.
-    report, good, rows_seen = [], True, []
-    for width in (1300, 1100, 900, 700, 600, 560, 460, 430, 400, 375, 360, 320):
-        win.resize(width, 900)
+    # The sidebar at many sizes: its parts stack without overlapping and stay in the window, the tree
+    # ends above the Conditions panel (it scrolls if it must), the flower's name stays clear of it;
+    # narrow, it folds behind the Menu button and opens over the view.
+    from ui.menu import NARROW
+    report, good = [], True
+    for width, height in ((1300, 900), (1100, 700), (900, 560), (800, 480), (700, 900), (560, 800), (375, 700)):
+        win.resize(width, height)
         QTest.qWait(150)
         menu.layout()
-        boxes = [b.geometry() for b in menu.buttons]
-        title = menu.title.geometry()
-        cw = win.canvas.width()
-        overlap = any(a.intersects(b) for i, a in enumerate(boxes) for b in boxes[i + 1:]) or \
-            any(b.intersects(title) for b in boxes)
-        past = max(b.x() + b.width() for b in boxes) - (cw - (16 if cw <= 600 else 28))
-        rows = len({b.y() + b.height() // 2 for b in boxes})
-        bottom = max(b.y() + b.height() for b in boxes + [title])
-        first = min(b.y() + b.height() / 2 for b in boxes)
-        centered = abs(title.y() + title.height() / 2 - first) <= 1
-        name_gap = menu.name.geometry().y() - bottom
-        search_gap = search.edit.geometry().y() - (menu.description.geometry().y() + menu.description.geometry().height())
-        ok = not overlap and past <= 0 and centered and name_gap >= 4 and search_gap >= 4
+        narrow = win.canvas.width() <= NARROW
+        if narrow and not menu.drawer_open:
+            folded = not menu.tree.isVisible() and menu.menu_button.isVisible()
+            menu.toggle_drawer()
+        else:
+            folded = True
+        parts = [w.geometry() for w in (menu.sim_button, search.edit, menu.tree, menu.conditions) if w.isVisible()]
+        cw, ch = win.canvas.width(), win.canvas.height()
+        overlap = any(a.intersects(b) for i, a in enumerate(parts) for b in parts[i + 1:])
+        inside = all(r.x() >= 0 and r.y() >= 0 and r.right() < cw and r.bottom() < ch for r in parts)
+        clear = narrow or not menu.name.geometry().intersects(menu.tree.geometry())
+        ok = folded and not overlap and inside and clear and menu.tree.isVisible()
         good &= ok
-        rows_seen.append(rows)
-        report.append(f"{width}: {rows} row{'s' if rows > 1 else ''}{'' if ok else ' BAD'}")
-    check("the header wraps onto more rows when narrow; nothing overlaps; the name and search move down",
-          good and rows_seen[0] == 1 and rows_seen[-1] > 2, ", ".join(report))
+        scrolls = menu.tree.content_h > menu.tree.height()
+        report.append(f"{width}x{height}{' narrow' if narrow else ''}{' scrolls' if scrolls else ''}{'' if ok else ' BAD'}")
+        if narrow:
+            menu.toggle_drawer()
+    check("the sidebar fits at every size (narrow: behind the Menu button)", good, ", ".join(report))
     win.resize(910, 1132)
     QTest.qWait(150)
 

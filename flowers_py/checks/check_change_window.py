@@ -113,10 +113,10 @@ def main():
     log = WindLog(win.view)
 
     def locked():
-        return not (menu.random_button.isEnabled() or menu.refresh_button.isEnabled() or menu.search.edit.isEnabled())
+        return not (menu.tree.item_enabled("plant", "random") or menu.tree.item_enabled("plant", "refresh") or menu.search.edit.isEnabled())
 
     def unlocked():
-        return menu.random_button.isEnabled() and menu.refresh_button.isEnabled() and menu.search.edit.isEnabled()
+        return menu.tree.item_enabled("plant", "random") and menu.tree.item_enabled("plant", "refresh") and menu.search.edit.isEnabled()
 
     def capture(name):
         if args.save:
@@ -130,7 +130,7 @@ def main():
     win.show()
     QTest.qWait(300)
     win.request_scene("lily", 3)
-    check("request locks Random, Refresh and search; Mode stays usable", locked() and menu.mode_button.isEnabled())
+    check("request locks Random, Refresh and search; Mode stays usable", locked() and menu.tree.item_enabled("view", "drag"))
     check("loader shows 'Fading 0.0s'", not loader.isHidden() and loader.state == WORKING and
           loader.label() == "Fading" and loader.seconds() == "0.0s")
     QTest.qWait(400)

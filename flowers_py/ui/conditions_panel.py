@@ -1,5 +1,6 @@
 """The Conditions panel at the bottom left: the soil's water, the temperature, its food and the wind.
 
+    Day 2 · 14:20 · Rain, then Clear in 2 h      (only while the clock runs: geometry/clock.py)
     Soil: moist · 18 °C · Happy
     Water        ──────[████████]──●───────   50 %
     Temperature  ───[██████████]●──────────   18 °C
@@ -36,6 +37,7 @@ WIDTH, HEIGHT = 330, 130
 LABEL_W = 84            # "Temperature"
 VALUE_W = 50            # "100 %", "-10 °C"
 ROWS = (48, 70, 92, 114)   # the sliders' track middles, from the top
+CLOCK_LINE = 18            # the clock's line above the status (when it runs), and how much taller the panel is
 KNOB = 6.0
 INK = QColor(245, 245, 245)
 GREEN = QColor(120, 205, 130)
@@ -66,6 +68,7 @@ class ConditionsPanel(QOpenGLWidget):
         self.values = {"water": 50.0, "temp": 18.0, "food": 50.0, "wind": 0.0}
         self.ranges = {"water": (30.0, 65.0), "temp": (10.0, 24.0), "food": (30.0, 70.0), "wind": None}   # (None: no green band)
         self.status, self.happy = "", True
+        self.clock = ""          # the clock's readout ("" none)
         self.dragging = None     # which slider is held
         self.chosen = "water"    # which one the arrow keys move
         self._shown = None
@@ -90,8 +93,26 @@ class ConditionsPanel(QOpenGLWidget):
             self._announce()
             self.update()
 
+    @property
+    def rows(self):
+        top = CLOCK_LINE if self.clock else 0
+        return tuple(r + top for r in ROWS)
+
+    def set_clock(self, text):
+        """The clock's readout (geometry/clock.py GameClock.text), or "" for none. True if the panel's height changed."""
+        if text == self.clock:
+            return False
+        grew = bool(text) != bool(self.clock)
+        self.clock = text
+        if grew:
+            self.setFixedSize(WIDTH if self.width() == WIDTH else self.width(), HEIGHT + (CLOCK_LINE if text else 0))
+        self._announce()
+        self.update()
+        return grew
+
     def _announce(self):
-        self.setAccessibleName(f"Conditions. {self.status}. Water {self.values['water']:.0f} percent, "
+        clock = f"{self.clock}. " if self.clock else ""
+        self.setAccessibleName(f"Conditions. {clock}{self.status}. Water {self.values['water']:.0f} percent, "
                                f"temperature {self.values['temp']:.0f} degrees, food {self.values['food']:.0f}, wind {self.values['wind']:.0f} percent. "
                                "Up and down pick, left and right move.")
 
@@ -114,12 +135,12 @@ class ConditionsPanel(QOpenGLWidget):
         return low + (high - low) * min(max((x - x0) / max(x1 - x0, 1), 0.0), 1.0)
 
     def _row_at(self, y):
-        return min(zip(NAMES, ROWS), key=lambda nr: abs(nr[1] - y))[0]
+        return min(zip(NAMES, self.rows), key=lambda nr: abs(nr[1] - y))[0]
 
     # -- mouse and keys ------------------------------------------------------------------
 
     def mousePressEvent(self, event):
-        if event.button() == Qt.LeftButton and event.position().y() > ROWS[0] - 14:
+        if event.button() == Qt.LeftButton and event.position().y() > self.rows[0] - 14:
             self.dragging = self.chosen = self._row_at(event.position().y())
             self.setCursor(Qt.SizeHorCursor)
             self._drag_to(event.position().x())
@@ -190,11 +211,16 @@ class ConditionsPanel(QOpenGLWidget):
             p.drawRoundedRect(QRectF(0.5, 0.5, self.width() - 1, self.height() - 1), 12, 12)
 
         p.setFont(self.font_text)
+        top = 0
+        if self.clock:
+            p.setPen(QColor(245, 245, 245, 190))
+            p.drawText(QRectF(12, 6, self.width() - 24, 20), Qt.AlignLeft | Qt.AlignVCenter, self.clock)
+            top = CLOCK_LINE
         p.setPen(HAPPY if self.happy else PINK)
-        p.drawText(QRectF(12, 6, self.width() - 24, 20), Qt.AlignLeft | Qt.AlignVCenter, self.status)
+        p.drawText(QRectF(12, 6 + top, self.width() - 24, 20), Qt.AlignLeft | Qt.AlignVCenter, self.status)
 
         x0, x1 = self._track()
-        for (name, title, low, high, unit, _), y in zip(SLIDERS, ROWS):
+        for (name, title, low, high, unit, _), y in zip(SLIDERS, self.rows):
             ink = QColor(INK)
             ink.setAlphaF(0.95 if (self.hasFocus() and self.chosen == name) else 0.8)
             p.setPen(ink)

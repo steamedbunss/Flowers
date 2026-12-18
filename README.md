@@ -20,10 +20,12 @@ Both are built from the same Python code, so they behave the same way.
 - A glass box with a block of soil, so you can watch the roots grow underground
 - Weather: Clear, Sunny, Rain, Storm, Snow, Fog and Windy, with clouds, a sun and falling rain or snow
 - Time of day and lighting: dawn, day, dusk and night, plus a grow lamp and fill light
+- A clock: pick Auto under Time and day and night go round (a day takes 4 minutes, or 1 at 4x). Pick Auto under Weather and the weather changes on its own from a forecast, so the plant gets dry, soggy, hot or cold and recovers again
 - 7 kinds of soil: loam, sandy, chalky, clay, woodland, acid and bark
 - Water, temperature and food sliders; the plant shows when it's too wet, too dry, too cold, too hot, hungry or overfed
 - Labels on each part of the plant: click one to read about it
 - Two ways to look around: Follow cursor (the view tilts with the mouse) and Drag 360
+- A sidebar on the left with every setting in groups (Plant, Weather, Time, Soil, Light and View). Open groups to see their choices (as many as fit; the oldest one closes to make room); a closed group shows what it is set to. In a narrow window it folds behind a Menu button
 
 ### Flower Sim
 
@@ -51,7 +53,8 @@ Every run comes from a seed, so the same seed always plays out the same way, in 
 | Space | Pause or resume |
 | L | Labels on or off |
 | T | Next time of day |
-| I | Open the Light list |
+| I | Open the Light group |
+| M | Switch between Follow cursor and Drag 360 |
 | W | Next weather (Garden only) |
 | G | Growth on or off (Garden only) |
 | 2 | Growth speed 1× or 2× (Garden only) |
@@ -105,7 +108,7 @@ python checks/run_checks.py --full   # every check (opens windows, slow)
 
 `check_page_fresh.py` fails if `Flower Garden.html` was not rebuilt after a change.
 
-`check_sim.py` also checks that the browser's copy of the sim gives exactly the same results as the Python one (it needs Node.js).
+`check_sim.py` and `check_clock.py` also check that the browser's copy of the sim and the clock gives exactly the same results as the Python one (it needs Node.js).
 
 ## Project layout
 

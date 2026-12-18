@@ -15,7 +15,7 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-QUICK = ["check_page_fresh", "check_sim", "check_conditions", "check_growth"]
+QUICK = ["check_page_fresh", "check_sim", "check_conditions", "check_clock", "check_growth"]
 TIMEOUT = 15 * 60  # seconds, for one check
 
 

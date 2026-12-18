@@ -233,6 +233,9 @@ def check_window(save_dir):
 
     app = QApplication.instance() or QApplication(sys.argv)  # noqa: F841
     win = FlowerWindow(1300, 760)
+    started_on = win.labels_on   # on at first; off before any flower shows (the pixel tests), on and off in turn below
+    if win.labels_on:
+        win.toggle_labels()
     # The backdrop glow off: the dimming test counts the bright pixels, and the backdrop never dims.
     win.set_lights("normal", ("lamp", "fill", "bounce"))
     win.show_box()
@@ -240,6 +243,14 @@ def check_window(save_dir):
     win.show()
     view, plotter, labels, ctrl = win.view, win.plotter, win.labels, win.controller
     wait_for(lambda: not win.busy and view.frame is not None and win.change is None)
+    # A black sky: no backdrop gradient, sun or clouds (render/viewer.py set_backdrop, render/weather.py).
+    # They are bright, never dim and aren't the plant, and both come back each frame unless held off.
+    black = view.set_backdrop
+    view.set_backdrop = lambda center, edge: black((0, 0, 0), (0, 0, 0))
+    view.set_backdrop(None, None)
+    view.weather_layer.set_amounts = lambda amounts: None
+    for actor in view.weather_layer.actors:
+        actor.SetVisibility(False)
     s = float(plotter.devicePixelRatioF())
 
     def save(name):
@@ -273,7 +284,8 @@ def check_window(save_dir):
         QTest.qWait(int(seconds * 1000))
         return (win.frames - f0) / seconds
 
-    check("labels are off at first", not win.labels_on and not shown() and win.menu.labels_button.text() == "Labels: Off")
+    check("labels are on at first (then turned off here)", started_on and not win.labels_on and not shown()
+          and not win.menu.tree.toggles[("view", "labels")])
     QTest.qWait(6500)  # the roots grow
     # Labels off and on in turn, three times: load from other programs then
     # falls on both sides alike (one long run each side was at its mercy).
@@ -286,12 +298,12 @@ def check_window(save_dir):
         win.toggle_labels()
         QTest.qWait(600)
     fps_off, fps_on = sorted(off_rates)[1], sorted(on_rates)[1]  # the middle of three
-    win.menu.labels_button.click()
+    win.menu.tree.click("view", "labels")
     QTest.qWait(1000)
     placed = shown()
     titles = [label["title"] for label in labels.labels]
     check("the Labels button turns them on, all of them", win.labels_on and len(placed) == len(titles) == 10
-          and win.menu.labels_button.text() == "Labels: On", ", ".join(titles))
+          and win.menu.tree.toggles[("view", "labels")], ", ".join(titles))
     check("the frame rate stays the same", fps_on > 0.9 * fps_off,
           f"{fps_off:.0f} -> {fps_on:.0f} fps (off {', '.join(f'{r:.0f}' for r in off_rates)}; "
           f"on {', '.join(f'{r:.0f}' for r in on_rates)})")
@@ -406,7 +418,7 @@ def check_window(save_dir):
     win.close()
     win2 = FlowerWindow(1300, 760)
     win2.restore(state)
-    check("restored on", win2.labels_on and win2.menu.labels_button.text().split() == ["Labels:", "On"])
+    check("restored on", win2.labels_on and win2.menu.tree.toggles[("view", "labels")])
     win2.close()
 
 

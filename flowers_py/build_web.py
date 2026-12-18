@@ -49,6 +49,8 @@ def page_text():
     from geometry import conditions as cd, symptoms
     from geometry import weather as w
     from geometry import sim
+    from geometry import clock
+    from ui.sidebar import sidebar_data
     from render import motion, wind
     from render import weather as particles
 
@@ -103,6 +105,9 @@ def page_text():
         "/*@STAKE@*/[]": script_json([round(float(v), 4) for v in __import__("numpy").hstack(
             __import__("geometry.stake", fromlist=["build_stake"]).build_stake()).ravel()]),
         "/*@SIM_JS@*/": open(os.path.join(HERE, "web", "sim.js"), encoding="utf-8").read().replace("</", "<\\/"),
+        "/*@CLOCK@*/{}": script_json(clock.clock_data()),
+        "/*@SIDEBAR@*/{\"groups\": [], \"icons\": {}, \"tips\": {}}": script_json(sidebar_data()),
+        "/*@CLOCK_JS@*/": open(os.path.join(HERE, "web", "clock.js"), encoding="utf-8").read().replace("</", "<\\/"),
         "/*@SOILS@*/{}": script_json({"soils": catalog.SOILS, "notes": catalog.SOIL_NOTES, "fade": motion.SOIL_FADE}),
     }
     for marker, value in values.items():
