@@ -1,7 +1,7 @@
 """The weather in the box: what each kind brings, and its particles.
 
 render/weather.py draws it (the particles move on the graphics card) and keeps
-its state; the page does the same (web/template.html), with the numbers and
+its state; the page does the same (web/weather.js), with the numbers and
 particles from here.
 
 Kinds (the Weather list shows them in this order; W goes to the next):
@@ -66,7 +66,7 @@ COUNTS = {"rain": 2800, "splash": 900, "snow": 2600, "windy": 260, "sunny": 220,
 CLOUDS, CLOUD_PUFFS = 28, 14   # clouds, and puffs a cloud
 CLOUD_LOW = 0.86               # the clouds keep to the top of the box (fractions of its height) above this
 SUN_IN_BOX = (0.16, 0.875, 0.10)   # where the sun is in the box (fractions: left, high, at the back)
-SUN_RAYS = 0.85                # the sun has rays above this much sun
+SUN_RAYS = 0.30                # the sun has rays above this much sun (all but the dimmest)
 SPLASH_BITS = 3
 WEATHER_SEED = 0x5A1D
 
@@ -165,10 +165,10 @@ def particles():
     unit = np.repeat(middles, k, axis=0) + off
     unit[:, 1] = np.clip(unit[:, 1], CLOUD_LOW, 0.995)
     high = np.clip((unit[:, 1] - CLOUD_LOW) / (1.0 - CLOUD_LOW), 0.0, 1.0)
-    white = 0.80 + 0.18 * high + 0.02 * sky.random(CLOUDS * k)
+    white = 0.86 + 0.13 * high + 0.01 * sky.random(CLOUDS * k)   # (brighter and more solid than the mist: they stand out)
     out["cloud"] = {"unit": unit, "seed": np.repeat(seeds, k), "part": np.zeros(CLOUDS * k),
                     "rgba": np.column_stack([white, white, np.minimum(1.0, white * 1.03),
-                                             0.10 + 0.08 * sky.random(CLOUDS * k)])}
+                                             0.17 + 0.10 * sky.random(CLOUDS * k)])}
 
     n = COUNTS["overcast"]   # a layer of cloud over the whole top, its underside darker
     unit = np.column_stack([sky.random(n), CLOUD_LOW + 0.005 + (0.99 - CLOUD_LOW) * sky.random(n) ** 0.7,
@@ -201,7 +201,7 @@ def lit(state, scene=(1.0, 1.0, 1.0)):
 class WeatherState:
     """The weather now: its kind and what it has brought so far (see the
     module docstring). step(dt) moves it on by dt seconds of animation (it
-    stands still while paused). The page does the same (web/template.html)."""
+    stands still while paused). The page does the same (web/weather.js)."""
 
     def __init__(self, kind="clear"):
         self.kind = kind

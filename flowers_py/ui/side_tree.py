@@ -98,7 +98,7 @@ class SideTree(QOpenGLWidget):
         self.opened = [START_OPEN]     # the open groups, the one opened longest ago first
         self.room = None               # the most height it may take (set_room); None: not known yet
         self.values = {g["key"]: "" for g in GROUPS}       # a closed group's text
-        self.chosen = {}               # group -> its chosen item's key (choices)
+        self.chosen = {}               # group (or an item's "set") -> its chosen item's key (choices)
         self.toggles = {}              # (group, item) -> on
         self.tags = {}                 # (group, item) -> text on the right
         self.disabled = set()          # (group, item) greyed out
@@ -130,7 +130,7 @@ class SideTree(QOpenGLWidget):
             self.values[group] = text
             self.update()
 
-    def set_chosen(self, group, item):
+    def set_chosen(self, group, item):   # (group: or a list of its own in it, an item's "set": ui/sidebar.py)
         if self.chosen.get(group) != item:
             self.chosen[group] = item
             self.update()
@@ -155,9 +155,12 @@ class SideTree(QOpenGLWidget):
         return (group, item) not in self.disabled
 
     def set_hidden_groups(self, keys):
+        """Flower Sim hides these groups, and in the others the items that are the Garden's (its clock)."""
         keys = set(keys)
         if keys != self.hidden_groups:
             self.hidden_groups = keys
+            self.groups = GROUPS if not keys else [
+                {**g, "items": [it for it in g["items"] if not it.get("garden")]} for g in GROUPS]
             self.opened = [k for k in self.opened if k not in keys]
             for k in keys:
                 self._amount[k] = 0.0
@@ -489,7 +492,7 @@ class SideTree(QOpenGLWidget):
         return self._icons[key]
 
     def _lit(self, g, it):
-        return it["kind"] == "choice" and self.chosen.get(g["key"]) == it["key"]
+        return it["kind"] == "choice" and self.chosen.get(it.get("set", g["key"])) == it["key"]
 
     @staticmethod
     def _mix(a, b, t):

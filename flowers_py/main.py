@@ -128,7 +128,7 @@ def main():
         return fail("the window could not open its 3D view. This is usually the graphics driver:\n"
                     "update it, or try another graphics card if the computer has two.", error, app)
     state = load_state(args.state) if (args.live and args.state) else {}
-    window.restore(state)
+    window.restore({"time": "auto", "weather": "auto", **state})   # Auto at first: the days go by, the plant lives
     flower = args.flower or state.get("flower") or START_FLOWER
     seed = args.seed if args.seed is not None else state.get("seed")
     restart = []

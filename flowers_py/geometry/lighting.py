@@ -29,7 +29,7 @@ brightness (Soft, Normal, Bright) scales every light that is on. Fog
 are weaker and the fill stronger, so everything is lit more evenly.
 
 The page uses the same tables and the same function (build_web.py puts them in;
-web/template.html lightsNow).
+web/lighting.js lightsNow).
 """
 
 LIGHTS = ("lamp", "fill", "bounce", "glow")

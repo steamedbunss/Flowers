@@ -69,11 +69,10 @@ function makeClockModel(D, Rng, LOOKS) {
       if (i + 1 >= this.starts.length) this.extend(this.end);
       return [this.kinds[i + 1], this.starts[i + 1] - this.hours];
     }
-    get day() { return Math.floor(this.hours / 24.0) + 1; }
     get hour() { return mod(this.hours, 24.0); }
     text(weather = true) {
       const minutes = Math.floor(this.hour * 60.0);
-      let s = `Day ${this.day} \u00b7 ${pad(Math.floor(minutes / 60))}:${pad(minutes % 60)}`;
+      let s = `${pad(Math.floor(minutes / 60))}:${pad(minutes % 60)}`;
       if (weather) {
         const [kind, wait] = this.nextChange();
         s += ` \u00b7 ${D.titles[this.weather]}, then ${D.titles[kind]} in ${span(wait)}`;

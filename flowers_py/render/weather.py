@@ -192,22 +192,32 @@ float sunNow(float amount, float gust, float drift) {{
   return amount * (1.0 - 0.55 * smoothstep(0.5, 1.0, gust) * by * by * by);
 }}
 """
-# The sun on its point (pc: gl_PointCoord; sun: sunNow): a disc, a glow around it, and with much sun rays;
-# pale and small with little sun, warm and big with much. Gives (color, alpha).
+# The sun on its point (pc: gl_PointCoord; sun: sunNow): a disc, hot white-yellow in the middle and golden
+# orange at the rim, a warm glow, and from SUN_RAYS on a ring of crisp rays (so it can't pass for the moon);
+# pale, small and rayless with little sun (behind cloud), warm and big with much. ink: 1 on the page's light
+# theme, where pale tones vanish into the pale backdrop: every color a step deeper and more golden (0
+# elsewhere). Gives (color, alpha).
 SUN_FRAG = f"""
-vec4 sunLook(vec2 pc, float sun, vec3 disc) {{
+vec4 sunLook(vec2 pc, float sun, vec3 disc, float ink) {{
   vec2 d = pc - vec2(0.5);
   float r = length(d) * 2.0;
-  float warm = smoothstep(0.75, 1.0, sun);
-  float R = mix(0.11, 0.21, sun);
-  float body = 1.0 - smoothstep(R * mix(0.5, 0.88, sun), R, r);
-  float glow = exp(-r * r * mix(26.0, 7.0, sun)) * mix(0.30, 0.80, sun);
+  float warm = smoothstep(0.25, 0.75, sun);
+  float R = mix(0.16, 0.30, sun);
+  float body = 1.0 - smoothstep(R * 0.86, R, r);
+  float glow = exp(-r * r * mix(13.0, 5.0, sun)) * mix(0.30, 0.70, sun) * (1.0 + 0.35 * ink);
   float a = atan(d.y, d.x);
-  float rays = smoothstep({SUN_RAYS_AT:.3f}, 1.0, sun) * exp(-r * 3.2) * 0.55
-               * (0.6 * pow(0.5 + 0.5 * cos(a * 12.0), 6.0) + 0.4 * pow(0.5 + 0.5 * cos(a * 7.0 + 1.3), 8.0));
-  vec3 halo = mix(vec3(0.82, 0.86, 0.94), vec3(1.0, 0.80, 0.46), warm);
-  float alpha = clamp(max(body, glow + rays), 0.0, 1.0) * min(1.0, sun * 1.6) * (1.0 - smoothstep(0.85, 1.0, r));
-  return vec4(mix(halo, mix(disc, vec3(1.0, 0.93, 0.72), warm * 0.5), body), alpha);
+  float spikes = pow(0.5 + 0.5 * cos(a * 12.0), 22.0) + 0.6 * pow(0.5 + 0.5 * cos(a * 12.0 + 3.14159), 40.0);
+  float rays = smoothstep({SUN_RAYS_AT:.3f}, 0.8, sun) * spikes * 0.95
+               * smoothstep(R * 1.12, R * 1.3, r) * (1.0 - smoothstep(R * 1.32, 0.42 + R * 0.56, r));
+  vec3 core = mix(mix(vec3(0.95, 0.96, 1.0), vec3(1.0, 0.98, 0.84), warm), vec3(1.0, 0.88, 0.45), ink);
+  vec3 rim = mix(mix(vec3(0.85, 0.87, 0.92), vec3(1.0, 0.74, 0.20), warm), vec3(0.98, 0.58, 0.08), ink);
+  vec3 face = mix(core, rim, smoothstep(0.0, R, r));
+  vec3 halo = mix(mix(vec3(0.82, 0.86, 0.94), vec3(1.0, 0.70, 0.22), warm), vec3(1.0, 0.62, 0.12), ink);
+  vec3 ray = mix(vec3(1.0, 0.80, 0.30), vec3(0.98, 0.60, 0.10), ink);
+  float shine = glow + rays;
+  vec3 outside = (halo * glow + ray * rays) / max(shine, 1e-4);
+  float alpha = clamp(max(body, shine), 0.0, 1.0) * min(1.0, sun * 1.6) * (1.0 - smoothstep(0.88, 1.0, r));
+  return vec4(mix(outside, face * mix(vec3(1.0), disc, 0.25), body), alpha);
 }}
 """
 
@@ -225,7 +235,7 @@ WEATHER_FRAG_DEC = ("//VTK::Color::Dec\nin float weatherAlpha;\nin float weather
                     "in float weatherSun;\n" + SUN_FRAG)
 WEATHER_FRAG_IMPL = ("//VTK::Color::Impl\n  opacity *= weatherAlpha;\n"
                      "  diffuseColor *= weatherTintV;\n  ambientColor *= weatherTintV;\n"
-                     f"  if (weatherSoft > 1.5) {{ vec4 sunC = sunLook(gl_PointCoord, weatherSun, diffuseColor);\n"
+                     f"  if (weatherSoft > 1.5) {{ vec4 sunC = sunLook(gl_PointCoord, weatherSun, diffuseColor, 0.0);\n"
                      "    diffuseColor = sunC.rgb; ambientColor = vec3(0.0); opacity = sunC.a; }\n"
                      f"  else if (weatherSoft > 0.5) opacity *= {MIST_SOFT};\n  if (opacity < 0.005) discard;")
 VERTEX_UNIFORMS = ("uT", "uGust", "uDrift", "uAmt", "uKind", "uGloom")

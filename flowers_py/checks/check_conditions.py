@@ -39,11 +39,11 @@ for name, table in (("WATER", catalog.WATER), ("TEMPERATURE", catalog.TEMPERATUR
     expect(len(listed) == len(set(listed)) and set(listed) <= types,
            f"{name}: every flower named once at most, all real ({len(listed)} listed)")
 expect(set(f for fl in catalog.TEMPERATURE.values() for f in fl) == types, "every flower has a temperature band")
-expect({k: len(v) for k, v in catalog.WATER.items()} == {"dry": 17, "moist": 9, "wet": 3}, "water bands: 17 dry, 9 moist, 3 wet")
-expect({k: len(v) for k, v in catalog.TEMPERATURE.items()} == {"cool": 11, "mild": 25, "warm": 21, "hot": 3},
-       "temperature bands: 11 cool, 25 mild, 21 warm, 3 hot")
-expect(len(catalog.COLD["tropical"]) == 2 and len(catalog.COLD["tender"]) == 15 and len(catalog.COLD["light-frost"]) == 12,
-       "cold: 2 tropical, 15 frost-tender, 12 light frost, the rest hardy")
+expect({k: len(v) for k, v in catalog.WATER.items()} == {"dry": 15, "moist": 9, "wet": 3}, "water bands: 15 dry, 9 moist, 3 wet")
+expect({k: len(v) for k, v in catalog.TEMPERATURE.items()} == {"cool": 11, "mild": 26, "warm": 20, "hot": 3},
+       "temperature bands: 11 cool, 26 mild, 20 warm, 3 hot")
+expect(len(catalog.COLD["tropical"]) == 2 and len(catalog.COLD["tender"]) == 14 and len(catalog.COLD["light-frost"]) == 13,
+       "cold: 2 tropical, 14 frost-tender, 13 light frost, the rest hardy")
 for flower in sorted(types):
     n = needs(flower)
     lo, hi = n.water
@@ -199,6 +199,10 @@ expect(all(name in STRESSES for cards in CARDS.values() for name in cards), "sym
 expect(all(p in PARTS for p in CARDS), "symptom cards only for known parts")
 expect(symptom_card("leaf", {**calm, "too_wet": 0.9})[0] == "Yellowing leaf", "too wet: Yellowing leaf")
 expect(symptom_card("roots", {**calm, "too_wet": 0.5})[0] == "Rotting roots", "too wet: Rotting roots")
+expect(symptom_card("roots", {**calm, "too_wet": 0.2})[0] == "Roots at risk", "a little too wet: Roots at risk")
+expect(symptom_card("roots", {**calm, "too_wet": 0.9}, "", {"too_wet": 0.9})[0] == "Roots at risk"
+       and symptom_card("roots", {**calm, "too_wet": 0.9}, "", {"too_wet": 1.0})[0] == "Rotting roots",
+       "Flower Sim: at risk until roots are lost, then Rotting roots")
 expect(symptom_card("leaf", {**calm, "too_wet": 0.3, "too_dry": 0.0, "too_hot": 0.6})[0] == "Scorched leaf",
        "the strongest stress wins")
 expect(symptom_card("leaf", {**calm, "too_dry": SHOWS * 0.9}) is None, "below SHOWS: nothing shows")

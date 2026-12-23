@@ -20,7 +20,7 @@ import catalog  # noqa: E402
 from render.viewer import ARRIVING, LEAVING  # noqa: E402
 from render.wind import ARRIVE_AFTER, DURATION, WindChange  # noqa: E402
 from ui.loader import DONE, ERROR, WORKING  # noqa: E402
-from ui.window import MAX_STEP, FlowerWindow  # noqa: E402
+from ui.window import CHANGE_MAX_STEP, FlowerWindow  # noqa: E402
 
 results = []
 
@@ -187,12 +187,12 @@ def main():
     finished = time.perf_counter()
     first, step = smooth(log.leave)
     check("blowing away: starts at the beginning, no part skipped",
-          first < 0.05 and step <= MAX_STEP + 1e-6 and log.leave[-1][1] > DURATION - 0.1,
+          first < 0.05 and step <= CHANGE_MAX_STEP + 1e-6 and log.leave[-1][1] > DURATION - 0.1,
           f"{len(log.leave)} frames, first {first:.3f} s, largest step {step:.3f} s, last {log.leave[-1][1]:.2f} s")
     first, step = smooth(log.arrive)
     arrive_start = log.arrive[0][0] - picked if log.arrive else 0
     check("blowing in: starts 1.2 s after the pick (or when built), no part skipped",
-          first < 0.05 and step <= MAX_STEP + 1e-6 and abs(arrive_start - max(ARRIVE_AFTER, built - picked)) < 0.1,
+          first < 0.05 and step <= CHANGE_MAX_STEP + 1e-6 and abs(arrive_start - max(ARRIVE_AFTER, built - picked)) < 0.1,
           f"started {arrive_start:.2f} s after the pick, built after {built - picked:.2f} s, "
           f"first {first:.3f} s, largest step {step:.3f} s")
     total = finished - picked

@@ -21,6 +21,7 @@ import pyvista as pv
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from geometry.scene import build_scene  # noqa: E402
+from geometry.lifecycle import CRUMBLE  # noqa: E402
 from render.motion import ROOTS_ID, displace, droop, hair_tips, open_up, shed, symptom_colors, torn  # noqa: E402
 from render.viewer import SceneLayer  # noqa: E402
 from render.viewer import FlowerView, point_mesh, point_size_for  # noqa: E402
@@ -29,7 +30,7 @@ SIZE = (900, 1100)
 
 
 NONE = (0.0, 0.0, 0.0, 0.0)
-NO_VITAL = (0.0, 0.0, 0.0)   # Flower Sim's look (decline, rest, poor bloom)
+NO_VITAL = (0.0, 0.0, 0.0, 0.0)   # decline, rest, poor bloom, petal drop
 
 
 def gpu_image(data, t, grow=None, gust=0.0, stress=NONE, vital=NO_VITAL, stress2=NONE):
@@ -57,9 +58,11 @@ def cpu_image(data, t, grow=None, gust=0.0, stress=NONE, vital=NO_VITAL, stress2
     FlowerView(plotter)  # same camera and background
     d = {k: (v.astype(np.float64) if isinstance(v, np.ndarray) else v) for k, v in data.items()}
     if grow is not None:   # open the buds and leaves so far; hide what isn't born yet
-        shown, hair_shown = d["born"] <= grow, d["hair_born"] <= grow
-        points, _ = open_up(d["points"], d["open"], d["born"], grow)
-        hair_points, hair_scale = open_up(d["hair_points"], d["hair_open"], d["hair_born"], grow)
+        gone = len(vital) > 3 and vital[3] >= 1.0   # dying back: it crumbles, still open (geometry/lifecycle.py)
+        late, opened = (CRUMBLE, SceneLayer.GROWN) if gone else (0.0, grow)
+        shown, hair_shown = d["born"] + late * d["seeds"] <= grow, d["hair_born"] + late * d["hair_seeds"] <= grow
+        points, _ = open_up(d["points"], d["open"], d["born"], opened)
+        hair_points, hair_scale = open_up(d["hair_points"], d["hair_open"], d["hair_born"], opened)
         d.update(points=points[shown], seeds=d["seeds"][shown], colors=d["colors"][shown],
                  hair_points=hair_points[hair_shown], hair_seeds=d["hair_seeds"][hair_shown],
                  hair_vectors=(d["hair_vectors"] * hair_scale[:, None])[hair_shown],
@@ -121,6 +124,9 @@ def main():
                                   # Flower Sim: dead, dormant and a poor bloom, failing while stressed
                                   (4.0, None, 0.0, NONE, (1.0, 0.0, 0.0)), (6.5, None, 0.0, NONE, (0.0, 1.0, 0.0)),
                                   (1.5, None, 0.0, (0.0, 0.6, 0.0, 0.0), (0.5, 0.0, 0.8)),
+                                  # the Garden's life cycle: petals falling, all fallen, dying back
+                                  (2.2, None, 0.0, NONE, (0.05, 0.0, 0.8, 0.5)), (6.1, None, 0.3, NONE, (0.6, 0.0, 0.9, 1.0)),
+                                  (3.7, 4.2, 0.0, NONE, (1.0, 0.0, 0.9, 1.0)),
                                   # hungry, overfed, wind-battered (uStress2), and with the others
                                   (5.5, None, 0.0, NONE, NO_VITAL, (1.0, 0.0, 0.0, 0.0)),
                                   (7.2, None, 0.0, NONE, NO_VITAL, (0.0, 1.0, 0.0, 0.0)),

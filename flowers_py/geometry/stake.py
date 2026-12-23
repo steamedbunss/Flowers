@@ -5,7 +5,7 @@ build_stake() -> (points (N, 3), colors (N, 3)), N a multiple of 3: triangles
     in the scene's space (render/motion.py GROUND is the soil's top, _STEMS
     the stem's foot). The shading is in the colors (light from the upper left
     front), so it needs no lighting: the app draws it like the box's lines
-    (render/viewer.py BoxLayer), the page with them (web/template.html,
+    (render/viewer.py BoxLayer), the page with them (web/frame.js,
     uFrame 1.25), both in the weather's light.
 
 Every flower is scaled to about the same height (its top near y 1.9), so one

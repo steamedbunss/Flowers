@@ -194,7 +194,7 @@ def main(save_dir):
     check("Space pauses the growth", c1 == c0 and c2 > c1 + 0.3, f"{c0:.2f} -> {c1:.2f} paused, {c2:.2f} on")
 
     # -- grown: the same as shown whole --------------------------------------------------
-    wait_for(lambda: layer.grow_clock > 9, 20)
+    wait_for(lambda: layer.life is not None and not layer.life.quick, 20)   # in full bloom: the days take over
     fps_grown = rate()
     key(Qt.Key_Space)
     win.toggle_labels()  # labels off for this one: they ease into place, even paused (this is about the plant)

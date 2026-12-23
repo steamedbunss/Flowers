@@ -35,7 +35,7 @@ FLOWERS = [
     _F("marigold", "Marigold", "sunflower", 28, 0.92, "A bright orange-gold flower with a full crown."),
     _F("violet", "Violet", "daisy", 275, 0.72, "A compact flower in rich shades of purple."),
     _F("begonia", "Begonia", "round", 5, 0.7, "Rounded red petals layer into a soft bloom."),
-    _F("gardenia", "Gardenia", "round", 48, 0.12, "Creamy white petals curl into a fragrant-looking rosette."),
+    _F("gardenia", "Gardenia", "round", 48, 0.12, "Creamy white petals curl into a fragrant rosette."),
     _F("hyacinth", "Hyacinth", "spike", 280, 0.68, "A thick flower spike carries many purple florets."),
     _F("kale", "Kale", "cluster", 115, 0.5, "A clustered ornamental bloom in leafy green tones."),
     _F("amaranthus", "Amaranthus", "spike", 340, 0.68, "A vivid magenta flower form rises in a slender plume."),
@@ -71,7 +71,7 @@ FLOWERS = [
     _F("liatris", "Liatris", "spike", 280, 0.72, "A tall purple spike covered in small florets."),
     _F("gypsophila", "Gypsophila", "cluster", 350, 0.18, "Many tiny pale blooms form a light, airy cluster."),
     _F("scabiosa", "Scabiosa", "daisy", 220, 0.66, "A blue-violet pincushion bloom with a rounded center."),
-    _F("stock", "Stock", "spike", 315, 0.56, "Fragrant-looking pink florets line a tall stem."),
+    _F("stock", "Stock", "spike", 315, 0.56, "Fragrant pink florets line a tall stem."),
     _F("hypericum", "Hypericum", "cluster", 45, 0.8, "Golden blooms gather in a bright, compact cluster."),
     _F("eryngium", "Eryngium", "spike", 205, 0.48, "A distinctive steel-blue flower rises on a tapered spike."),
     _F("brunia", "Brunia", "cluster", 165, 0.2, "A pale green cluster of small, rounded florets."),
@@ -116,6 +116,18 @@ ROOT_TYPES = {
     **dict.fromkeys(["yarrow", "astilbe", "aster", "violet"], "creeping-rhizome"),
     "orchid": "aerial",
 }
+
+
+# How each flower lives (geometry/lifecycle.py): an annual flowers once and leaves seed; a bulb (corm or tuber)
+# dies back to the food it stored; the rest are perennials, whose roots live on. As gardens grow them: some
+# annuals here are short-lived perennials that rarely see a second year in the open.
+LIFE = {
+    "annual": ["sunflower", "marigold", "petunia", "zinnia", "cornflower", "larkspur", "california-poppy", "celosia",
+               "amaranthus", "pansy", "snapdragon", "stock", "kale", "lisianthus"],
+    "bulb": ["tulip", "daffodil", "hyacinth", "allium", "lily", "gladiolus", "crocus", "freesia", "liatris", "anemone",
+             "dahlia", "ranunculus"],
+}
+LIFE_OF = {flower: kind for kind, flowers in LIFE.items() for flower in flowers}
 
 
 # The soil each flower grows best in (geometry/soil.py draws each kind; the
@@ -186,7 +198,7 @@ def soil_of(flower_type):
 # not listed under WATER is "moderate"; not under COLD, "hardy".
 WATER = {
     "dry": ["lavender", "yarrow", "eryngium", "dianthus", "gypsophila", "california-poppy", "dusty-miller", "iris",
-            "brunia", "liatris", "allium", "carnation", "geranium", "zinnia", "amaranthus", "cornflower", "scabiosa"],
+            "brunia", "allium", "carnation", "geranium", "zinnia", "cornflower", "scabiosa"],
     "moist": ["hydrangea", "azalea", "gardenia", "violet", "pansy", "kale", "delphinium", "aster", "phlox"],
     "wet": ["calla-lily", "astilbe", "buttercup"],
 }
@@ -195,17 +207,18 @@ TEMPERATURE = {
              "violet"],
     "mild": ["rose", "peony", "daisy", "lily", "chrysanthemum", "iris", "periwinkle", "azalea", "hydrangea",
              "carnation", "larkspur", "snapdragon", "delphinium", "campanula", "cornflower", "allium", "astilbe",
-             "alstroemeria", "scabiosa", "gypsophila", "dianthus", "hypericum", "buttercup", "aster", "brunia"],
+             "alstroemeria", "scabiosa", "gypsophila", "dianthus", "hypericum", "buttercup", "aster", "brunia",
+             "california-poppy"],
     "warm": ["sunflower", "lavender", "marigold", "dahlia", "geranium", "gladiolus", "petunia", "black-eyed-susan",
-             "yarrow", "phlox", "california-poppy", "agapanthus", "lisianthus", "dusty-miller", "liatris", "eryngium",
+             "yarrow", "phlox", "agapanthus", "lisianthus", "dusty-miller", "liatris", "eryngium",
              "gerbera-daisy", "calla-lily", "gardenia", "orchid", "begonia"],
     "hot": ["zinnia", "celosia", "amaranthus"],
 }
 COLD = {
     "tropical": ["orchid", "begonia"],
     "tender": ["sunflower", "dahlia", "marigold", "geranium", "gladiolus", "petunia", "zinnia", "amaranthus", "celosia",
-               "gerbera-daisy", "lisianthus", "calla-lily", "freesia", "gardenia", "agapanthus"],
-    "light-frost": ["ranunculus", "anemone", "snapdragon", "stock", "larkspur", "cornflower", "california-poppy",
+               "gerbera-daisy", "lisianthus", "freesia", "gardenia", "agapanthus"],
+    "light-frost": ["calla-lily", "ranunculus", "anemone", "snapdragon", "stock", "larkspur", "cornflower", "california-poppy",
                     "dusty-miller", "alstroemeria", "brunia", "chrysanthemum", "carnation"],
 }
 WATER_OF = {flower: band for band, flowers in WATER.items() for flower in flowers}
@@ -236,7 +249,7 @@ FEED = {
 WIND = {
     "fragile": ["sunflower", "delphinium", "gladiolus", "dahlia", "lily", "larkspur", "snapdragon", "peony",
                 "amaranthus", "agapanthus", "calla-lily", "hydrangea", "liatris", "stock"],
-    "sturdy": ["violet", "pansy", "crocus", "marigold", "dusty-miller", "lavender", "periwinkle", "begonia",
+    "sturdy": ["violet", "pansy", "crocus", "dusty-miller", "lavender", "periwinkle", "begonia",
                "dianthus", "carnation", "yarrow", "eryngium", "brunia", "kale", "california-poppy"],
 }
 FEED_OF = {flower: band for band, flowers in FEED.items() for flower in flowers}

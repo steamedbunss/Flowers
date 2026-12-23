@@ -32,12 +32,17 @@ animation, so Space pauses it. The 2× button grows it twice as fast (about 4 s)
 from that moment on. Growth: Off: the new bouquet blows in whole and only its
 roots grow (geometry/roots.py, about 5 s, at the speed chosen).
 
-The growth slider (ui/growth_bar.py, bottom middle) shows the plant's growth
-clock with its stages (geometry/growth.py stages). Dragging it moves the
-growth to any moment, backward too: the plant stands still there while it is
-held, then carries on growing (unless paused). It works on the plant growing
-in place during a change and on the one on screen; greyed out while Growth
-is off and while the old bouquet is blowing away.
+The life cycle (geometry/lifecycle.py): once a plant has grown up, the Garden's
+clock (below) ages it: bloom, fading (its petals fall), seed set, withering and
+rest, then round again. A few days long, from 8 to 9; stress makes it bloom
+poorer and wither sooner, never dead. It stands still while the clock does.
+
+The life bar (ui/growth_bar.py, bottom middle) shows where it is, with the
+stages. Dragging it shows the plant at any moment, backward too: it stands
+still there while it is held, then lives on (unless paused). It works on the
+plant growing in place during a change and on the one on screen; greyed out
+while Growth is off (the plant stays in bloom) and while the old bouquet is
+blowing away.
 
 The weather (geometry/weather.py, render/weather.py): the Weather button goes
 through Clear, Sunny, Rain, Snow and Windy. Each fades into the next over
@@ -59,10 +64,10 @@ geometry/soil.py): when the new bouquet has been built, the old soil fades
 into the new one (render/viewer.py BoxLayer.set_soil). The worker builds each
 kind's picture once, the first time it's needed; the window keeps them.
 
-The clock (geometry/clock.py): Time: Auto (or Auto 4x) in the Time list runs
-day and night round, a day in 4 minutes (1 at 4x); Weather: Auto follows the
+The clock (geometry/clock.py): Time: Auto, a switch in the Time list, runs day
+and night round at the speed chosen there: a day in 4 minutes (2 at 2x, 1 at 4x); Weather: Auto follows the
 clock's forecast, so the weather changes on its own and the conditions with
-it. The Conditions panel shows the clock ("Day 2 · 14:20 · Rain, then Clear
+it. The Conditions panel shows the clock ("14:20 · Rain, then Clear
 in 2 h"). Choosing a time or a weather by hand turns that Auto off. It runs
 with the animation (Space pauses it), in the Garden only.
 
@@ -76,6 +81,7 @@ the loader shows "Done in ..." when it has settled. The menu unlocks then.
 Timed by the wall clock, so it finishes even while paused. If the build
 fails, the old bouquet blows back in.
 """
+import math
 import random
 import sys
 import time
@@ -87,7 +93,8 @@ from qtpy.QtWidgets import QApplication, QLineEdit, QMainWindow, QWidget
 
 import catalog
 from geometry import lighting
-from geometry.clock import SPEEDS as CLOCK_SPEEDS, GameClock, look_at, name_at
+from geometry.clock import DEFAULT_SPEED, SPEEDS as CLOCK_SPEEDS, GameClock, look_at, name_at, saved_time
+from geometry.lifecycle import Life, kind_of
 from geometry.conditions import Conditions, Needs, cracks, puddles, wet_look, SHOWS, STRESSES
 from geometry.symptoms import needs_note
 from geometry.weather import KINDS, TITLES
@@ -95,8 +102,9 @@ from render.camera import ViewController
 from render.clock import AnimationClock, FrameRate
 from render.label_view import LabelOverlay
 from render.qt_input import MouseControls
-from render.viewer import GROW_SPEEDS, FlowerView
+from render.viewer import ARRIVING, GROW_SPEEDS, FlowerView
 from render.wind import WindChange
+from render.motion import NO_VITAL
 from ui.builder import SceneBuilder
 from ui.loader import DONE, ERROR, WORKING
 from ui.menu import Menu
@@ -107,6 +115,9 @@ HIGHLIGHT_FADE = 0.15  # seconds for a part to light up (and fade back) when its
 START_FLOWER = "lily"
 RECENT = 3  # bouquets remembered (in memory, this run only), so going back to one needs no build
 MAX_STEP = 0.05  # seconds: a stalled frame doesn't make the sand jump
+# The change-over is a timeline, not physics: it keeps to the clock down to 4 frames a second, so a slow
+# machine doesn't stretch its 2.8 s (web/bouquet.js CHANGE_MAX_STEP).
+CHANGE_MAX_STEP = 0.25
 
 
 class FlowerWindow(QMainWindow):
@@ -148,15 +159,20 @@ class FlowerWindow(QMainWindow):
         self.menu.weather_chosen.connect(self.set_weather)
         self.menu.soil_chosen.connect(self.choose_soil)
         self.menu.time_chosen.connect(self.set_time)
+        self.menu.time_auto_clicked.connect(self.toggle_time_auto)
+        self.menu.clock_speed_chosen.connect(self.set_clock_speed)
         self.menu.set_labels(self.labels_on)
         # The Soil list: "best" (each flower in the soil it grows best in, catalog.py SOILS) or one kind for all;
         # the Wind slider: None (the weather's wind) or the wind held there (0..1) until the weather changes.
         self.soil_choice = "best"
         self.wind_held = None
-        # The clock (geometry/clock.py): Time: Auto runs it ("auto" or "auto4", else None), Weather: Auto follows
-        # its forecast.
+        # The clock (geometry/clock.py): Time: Auto runs it, at clock_speed (CLOCK_SPEEDS);
+        # Weather: Auto follows its forecast.
         self.game_clock = GameClock(random.getrandbits(32))
-        self.time_auto = None
+        self.time_auto = False
+        self._garden_time = "auto"   # (while in Flower Sim: the Garden's Time)
+        self.story = None            # Flower Sim's "What's happening" card (geometry/story.py Story)
+        self.clock_speed = DEFAULT_SPEED
         self.weather_auto = False
         self.menu.lights_changed.connect(self.set_lights)
         # Flower Sim (geometry/sim.py, ui/sim_panel.py): a run of a scenario, in place of the Garden's own
@@ -185,7 +201,8 @@ class FlowerWindow(QMainWindow):
         panel.reserve_changed.connect(self.view.set_reserve)   # Flower Sim: the plant fits above the dock
         self.menu.help_card.closed.connect(lambda: self.settings.setValue("sim/help_seen", True))
         self.menu.set_lights(lighting.DEFAULT_LEVEL, lighting.DEFAULT_ON)
-        self.scrubbing = False  # the growth slider is held: growth stands still where it is
+        self._saved_life = None
+        self.scrubbing = False  # the life bar is held: the plant stands still where it is
         self.menu.growth_bar.scrub_started.connect(self._scrub_start)
         self.menu.growth_bar.scrubbed.connect(self._scrub)
         self.menu.growth_bar.scrub_ended.connect(self._scrub_end)
@@ -249,6 +266,28 @@ class FlowerWindow(QMainWindow):
         self.builder.request(flower_type, seed, soil=kind if kind not in self.soil_pictures and kind not in self._soil_coming
                              else False)
 
+    def _grows_in(self):
+        """Whether a new plant grows in place or blows in whole: Growth is the Garden's choice; Flower Sim
+        always grows its plants from the seed."""
+        return self.growth_on or self.play == "sim"
+
+    def _whole_in_garden(self):
+        """Back in the Garden with Growth off: no plant grows there, on screen or on its way."""
+        if self._grows_in():
+            return
+        current, incoming, change = self.view.current, self.view.incoming, self.change
+        if current is not None and current.whole:
+            current.whole = False
+            current.set_grow(current.grow_clock)
+        if change is None or change["result"] == ERROR or change["clock"].arrive is not None:
+            return
+        change["clock"].grow = False   # (it blows in after all)
+        if incoming is not None:
+            incoming.whole = False
+            incoming.set_grow(incoming.grow_clock)
+            incoming.set_uniform("uPhase", ARRIVING)
+            incoming.set_uniform("uFade", 0.0)
+
     def _start_wind(self):
         """A new bouquet was asked for: the one on screen starts blowing away now."""
         now = time.perf_counter()
@@ -258,14 +297,15 @@ class FlowerWindow(QMainWindow):
             # and wait for the new bouquet instead of the earlier one.
             self.view.drop_incoming()
             change["clock"].is_ready = False
+            change["clock"].grow = self._grows_in()   # (it may be Flower Sim's plant now)
             return
         if change is not None:  # something was blowing in: let it settle at once
             self.view.arrive_done()
         if self.view.current is None:  # the first bouquet: nothing to blow away
-            self.change = {"clock": WindChange(leaving=False, grow=self.growth_on), "last": now, "result": None}
+            self.change = {"clock": WindChange(leaving=False, grow=self._grows_in()), "last": now, "result": None}
         else:
             self.view.start_leaving()
-            self.change = {"clock": WindChange(grow=self.growth_on), "last": now, "result": None}
+            self.change = {"clock": WindChange(grow=self._grows_in()), "last": now, "result": None}
 
     def show_scene(self, data):
         """Show an already built bouquet at once (no worker, no change-over)."""
@@ -423,8 +463,10 @@ class FlowerWindow(QMainWindow):
         g = self.geometry()
         return {"flower": self.flower_type, "seed": self.seed, "mode": self.controller.mode, "labels": self.labels_on,
                 "growth": self.growth_on, "speed": self.view.grow_speed, "weather": "auto" if self.weather_auto else self.view.weather.kind, "lights": list(self.view.lights_on), "brightness": self.view.light_level,
-                "soil": self.soil_choice, "wind": self.wind_held, "time": self.time_auto or self.view.time_of_day,
+                "soil": self.soil_choice, "wind": self.wind_held, "time": self._garden_time if self.play == "sim" else "auto" if self.time_auto else self.view.time_of_day,
+                "clock_speed": self.clock_speed,
                 "clock": [self.game_clock.seed, round(self.game_clock.hours, 3)],
+                "life": self._life_state(),
                 "water": round(self.conditions.water, 1), "temp": round(self.conditions.temp, 1),
                 "food": round(self.conditions.nutrients, 1),
                 "geometry": [g.x(), g.y(), g.width(), g.height()], "maximized": self.isMaximized()}
@@ -447,11 +489,16 @@ class FlowerWindow(QMainWindow):
             self.set_lights(state["brightness"], lights)
             if night and "time" not in state:
                 self.set_time(night, at_once=True)
+        life = state.get("life")   # the same plant lives on from where it was (_life_of)
+        if isinstance(life, list) and len(life) == 3 and all(isinstance(v, (int, float)) for v in life):
+            self._saved_life = (state.get("flower"), state.get("seed"), life)
         clock = state.get("clock")
         if isinstance(clock, list) and len(clock) == 2 and all(isinstance(v, (int, float)) for v in clock):
             self.game_clock = GameClock(int(clock[0]), float(clock[1]))
-        if state.get("time") in lighting.TIMES or state.get("time") in CLOCK_SPEEDS:
-            self.set_time(state["time"], at_once=True)
+        time_now, speed = saved_time(state.get("time"), state.get("clock_speed"))
+        self.set_clock_speed(speed)
+        if time_now == "auto" or time_now in lighting.TIMES:
+            self.set_time(time_now, at_once=True)
         if state.get("weather") in KINDS or state.get("weather") == "auto":
             self.set_weather(state["weather"], at_once=True)
         if state.get("soil") in catalog.SOILS:
@@ -482,7 +529,7 @@ class FlowerWindow(QMainWindow):
         change = self.change
         if change is None:
             return
-        dt = min(max(now - change["last"], 0.0), MAX_STEP)
+        dt = min(max(now - change["last"], 0.0), CHANGE_MAX_STEP)
         change["last"] = now
         clock = change["clock"]
         leave, arrive, finished = clock.step(dt)
@@ -527,8 +574,9 @@ class FlowerWindow(QMainWindow):
         if self.play == "sim":
             self._step_sim(dt)
         else:
-            self._step_clock(dt)
+            hours = self._step_clock(dt)
             self._step_conditions(dt)
+            self._step_life(hours)
         self._grow_t = t
         self._update_growth_bar()
         if self.view.frame is not None:  # a soil change fades by the wall clock (it finishes even while paused)
@@ -549,16 +597,20 @@ class FlowerWindow(QMainWindow):
 
     def _step_clock(self, dt, at_once=False):
         """Time: Auto / Weather: Auto: the clock moves on (dt seconds of animation) and sets the time
-        of day's look and the weather; the Conditions panel shows it."""
+        of day's look and the weather; the Conditions panel shows it. Returns the hours it moved on.
+        The Garden's: it stands still in Flower Sim."""
+        if self.play == "sim":
+            return 0.0
         if not (self.time_auto or self.weather_auto):
             self.menu.set_clock("")
-            return
+            return 0.0
         c = self.game_clock
-        c.step(dt, CLOCK_SPEEDS.get(self.time_auto, 1.0))
+        before = c.hours
+        c.step(dt, CLOCK_SPEEDS[self.clock_speed])
         if self.time_auto:
             name = name_at(c.hour)
-            if name != self.view.time_of_day or at_once or self.menu.current("time") != self.time_auto:
-                self.menu.set_time(self.time_auto, f"{self.menu.time_titles[self.time_auto]} · {lighting.TIME_TITLES[name]}")
+            if name != self.view.time_of_day or at_once:
+                self.menu.set_time(name, True, self.clock_speed)
             self.view.set_clock_look(look_at(c.hour), name, at_once)
         if self.weather_auto:
             kind = c.weather
@@ -569,6 +621,7 @@ class FlowerWindow(QMainWindow):
             if changed or self.menu.current("weather") != "auto":
                 self.menu.set_weather("auto", "Auto · " + TITLES[kind])
         self.menu.set_clock(c.text(self.weather_auto))
+        return c.hours - before
 
     # -- the conditions (geometry/conditions.py, ui/conditions_panel.py) ------------
 
@@ -616,15 +669,23 @@ class FlowerWindow(QMainWindow):
         self.menu.set_play(play)
         self._resoil()   # Flower Sim grows each plant in its best soil
         self._show_flower(catalog.get(self.flower_type))
+        for layer in self.view.layers:   # (its life is the Garden's: a new one there)
+            self._end_life(layer)
+        self.view.set_vital(NO_VITAL)
         if play == "sim":
             self._garden_weather = "auto" if self.weather_auto else self.view.weather.kind   # (the Garden gets it back)
+            self._garden_time = "auto" if self.time_auto else self.view.time_of_day
+            self.set_time(self.view.time_of_day)   # the clock is the Garden's: here it stays the time it is
             self.start_sim(self.sim_mode)
             if not self._setting("sim/help_seen", False):
                 self.menu.open_help()
         else:   # back to the Garden: its own conditions, weather and growth again
-            self.sim = self.sim_waiting = None
+            self.sim = self.sim_waiting = self.story = None
+            self.menu.story.set_message(None)
+            self.view.harmed = None
+            self._whole_in_garden()
+            self.set_time(self._garden_time)
             self.set_weather(getattr(self, "_garden_weather", "clear"), at_once=True)
-            self.view.set_vital((0.0, 0.0, 0.0))
             self.conditions.plant(self._needs(self.flower_type))
             if self.clock.paused:
                 self.toggle_pause()
@@ -685,6 +746,8 @@ class FlowerWindow(QMainWindow):
         if self.sim is None:
             if self.sim_waiting is not None and not self.busy and self.change is None:
                 self._begin_sim(self.sim_waiting)
+            else:
+                self.menu.story.set_message(None)
             return
         sim = self.sim
         autoplay = self.autoplay_on()
@@ -713,6 +776,11 @@ class FlowerWindow(QMainWindow):
             if stage == "Flower" and sim.growth < BLOOM:
                 stage = "Bud"
         self.view.needs_note = needs_note(catalog.get(sim.scenario["flower"]).title, sim.needs)
+        self.view.harmed = sim.harmed
+        if self.story is None or self.story.sim is not sim:
+            from geometry.story import Story
+            self.story = Story(sim)
+        self.menu.story.set_message(self.story.update(dt, self.sim_speed, stage))
         hints = self.hints_on()
         if hints and sim.result is None and not sim.replaying:
             sim.hinted = True
@@ -741,10 +809,10 @@ class FlowerWindow(QMainWindow):
             self.sim_replay_log = list(self.sim.log)
         self._begin_sim(self.sim.scenario, self.sim_replay_log)
 
-    # -- the growth slider ---------------------------------------------------------
+    # -- the life cycle (geometry/lifecycle.py) and its bar (ui/growth_bar.py) ---------
 
     def growing_layer(self):
-        """The plant the growth slider shows: during a change, the new one once
+        """The plant the life bar shows: during a change, the new one once
         it grows in place (None before: the old one is blowing away); else the
         one on screen."""
         if self.change is not None:
@@ -754,30 +822,87 @@ class FlowerWindow(QMainWindow):
             return None
         return self.view.current
 
+    def _life_of(self, layer):
+        """This plant's life (made the first time), or None if it has none now."""
+        if (self.play != "garden" or not self.growth_on or layer is None or not layer.whole
+                or layer.grow_clock is None or layer.data.get("growth") is None):
+            return None
+        if layer.life is None:
+            layer.life = Life(kind_of(layer.data["flower_type"]), layer.data["growth"], layer.grow_clock)
+            if self._saved_life is not None:
+                flower, seed, (days, cycle, strain) = self._saved_life
+                if (layer.data["flower_type"], layer.data["seed"]) == (flower, seed):
+                    life = layer.life
+                    life.days, life.cycle, life.strain, life.quick = float(days), int(cycle), float(strain), False
+                self._saved_life = None
+        return layer.life
+
+    @staticmethod
+    def _end_life(layer):
+        """The plant as it is without one: fully grown, unless it is still growing up."""
+        if layer.life is not None:
+            if not layer.life.quick or layer.life.cycle:
+                layer.set_grow(float(layer.data["growth"]["end"]))
+            layer.life = None
+            layer.set_grow(layer.grow_clock)
+
+    def _life_state(self):
+        layer = self.view.current
+        life = layer.life if layer is not None else None
+        return None if life is None or life.quick else [life.days, life.cycle, life.strain]
+
+    def _show_life(self, layer):
+        grow, roots, vital = layer.life.look()
+        if layer.life.quick:
+            grow = layer.grow_clock
+        layer.set_grow(grow, roots if roots > grow else None)   # (the roots' own only when they differ)
+        if layer is self.view.current:
+            self.view.set_vital(vital)
+            layer.set_vital(vital)
+
+    def _step_life(self, hours):
+        """On by this many hours of the Garden's clock: a plant still growing up goes by its growth clock."""
+        layer = self.growing_layer()
+        life = self._life_of(layer)
+        if life is None:
+            if layer is not None:
+                self.view.set_vital(NO_VITAL)
+            return
+        if not self.scrubbing:
+            if life.quick:
+                life.follow(layer.grow_clock)
+            life.step(hours, max(self.conditions.stress.values()) if layer is self.view.current else 0.0)
+        self._show_life(layer)
+
     def _update_growth_bar(self):
         bar = self.menu.growth_bar
         layer = self.growing_layer()
-        if layer is None:
-            bar.set_active(False)
+        life = self._life_of(layer)
+        bar.set_active(life is not None)
+        if layer is None or self.play != "garden":
             return
-        growth = layer.data.get("growth")
-        if growth is not None and getattr(bar, "_data", None) is not layer.data:
-            bar._data = layer.data
-            bar.set_stages(growth)
-        bar.set_active(layer.whole and self.growth_on)
-        bar.set_value(layer.grow_clock if layer.whole else bar.end)
+        kind = kind_of(layer.data["flower_type"])
+        bar.set_kind(kind)
+        if life is None:   # (Growth off: it stays in bloom)
+            life = Life(kind, layer.data.get("growth") or {"stages": [], "end": 1.0}, math.inf)
+        bar.show_life(life, layer.data["flower_type"], still=not (self.time_auto or self.weather_auto))
 
     def _scrub_start(self):
         self.scrubbing = True
 
-    def _scrub(self, seconds):
-        """The growth slider moved: the plant shows itself at that moment of its growth."""
+    def _scrub(self, days):
+        """The life bar moved: the plant shows itself at that moment of its life."""
         layer = self.growing_layer()
-        if layer is not None and layer.whole and self.growth_on:
-            layer.set_grow(seconds)
+        life = self._life_of(layer)
+        if life is not None:
+            life.scrub(days)
+            self._show_life(layer)
 
     def _scrub_end(self):
         self.scrubbing = False
+        life = self._life_of(self.growing_layer())
+        if life is not None:
+            life.release()
 
     # -- controls ------------------------------------------------------------------
 
@@ -793,14 +918,15 @@ class FlowerWindow(QMainWindow):
 
     def toggle_growth(self):
         """Growth on / off: for the next plant. Turned off, a plant still
-        growing shows whole at once (its roots go on growing). Turned back on,
-        the plant on screen can be dragged on the growth slider again: it stays
-        as it is, fully grown (the slider at its end; roots still growing finish)."""
+        growing shows whole at once (its roots go on growing) and stays in
+        bloom. Turned back on, the plant on screen lives on from its bloom and
+        can be dragged on the life bar again (roots still growing finish)."""
         self.growth_on = not self.growth_on
         if not self.growth_on:
             for layer in self.view.layers:
                 if layer.whole:
                     layer.whole = False
+                    self._end_life(layer)
                     layer.set_grow(layer.grow_clock)
         else:
             self._draggable_again()
@@ -809,8 +935,8 @@ class FlowerWindow(QMainWindow):
         return self.growth_on
 
     def _draggable_again(self):
-        """Growth is on: the plant on screen, if it was shown whole, can be dragged on the growth slider
-        again, as it is: fully grown (the slider at its end; roots still growing finish)."""
+        """Growth is on: the plant on screen, if it was shown whole, can be dragged on the life bar
+        again, as it is: fully grown, in bloom (roots still growing finish)."""
         layer = self.view.current
         if not self.growth_on or self.change is not None or self.sim is not None or layer is None or layer.whole:
             return
@@ -842,15 +968,26 @@ class FlowerWindow(QMainWindow):
 
     def set_time(self, time, at_once=False):
         """Dawn, day, dusk or night (geometry/lighting.py): the light eases over, the sun crosses the box.
-        "auto" / "auto4": the clock runs day and night round (geometry/clock.py), at 1x or 4x."""
-        if time in CLOCK_SPEEDS:
-            self.time_auto = time
+        "auto": the clock runs day and night round (geometry/clock.py), at the speed chosen (set_clock_speed)."""
+        self.time_auto = time == "auto"
+        if self.time_auto:
             self._step_clock(0.0, at_once)
-            return
-        self.time_auto = None
-        self.view.set_time_of_day(time, at_once)
-        self.menu.set_time(time)
-        self._step_clock(0.0)
+        else:
+            self.view.set_time_of_day(time, at_once)
+            self._step_clock(0.0)
+        self._show_time()
+
+    def _show_time(self):
+        self.menu.set_time(self.view.time_of_day, self.time_auto, self.clock_speed)
+
+    def toggle_time_auto(self):
+        """Time: Auto on or off (off: it stays the time it is)."""
+        self.set_time(self.view.time_of_day if self.time_auto else "auto")
+
+    def set_clock_speed(self, speed):
+        """How fast the clock runs (CLOCK_SPEEDS), while Time or Weather is Auto; kept for when one is."""
+        self.clock_speed = speed
+        self._show_time()
 
     def next_time(self):
         """The next time of day, like the Time button's list (T)."""
@@ -904,10 +1041,18 @@ class FlowerWindow(QMainWindow):
         s = self._scale()
         avoid = [tuple(v * s for v in rect) for rect in self.menu.avoid_rects()]
         hover = self.mouse.hover if self.labels_on else None
-        bar = self.menu.growth_bar
-        floor = (bar.y() - 4) * s if bar.isVisible() else None  # the labels stay above the growth slider
+        floor = self.menu.labels_floor()
+        floor = None if floor is None else floor * s
         self.labels.update(self.view, t, dt, show, roots_shown, avoid, hover, grown, floor)
-        self._step_highlight(self.labels.highlight_target(hover) if show else 0, dt)
+        # (no label pointed at: the part the What's happening card tells of)
+        self._step_highlight((self.labels.highlight_target(hover) if show else 0) or self._story_part(), dt)
+
+    def _story_part(self):
+        """The number of the part Flower Sim's card lights up now (0: none): the first of its parts this flower has."""
+        if self.story is None or self.change is not None or self.view.current is None:
+            return 0
+        labels = self.view.current.data.get("labels") or []
+        return next((label["id"] for part in self.story.lit() for label in labels if label["part"] == part), 0)
 
     def _step_highlight(self, target, dt):
         """Fade the lit-up part in and out (HIGHLIGHT_FADE seconds); another

@@ -1,7 +1,8 @@
 """The Garden's clock: day and night, and weather that changes on its own.
 
-Time: Auto (the Time list) runs the clock: one in-game day lasts DAY_SECONDS of
-animation (4 minutes; Auto 4x: a minute), and Space pauses it with everything
+Time: Auto (a switch in the Time list) runs the clock, at the speed chosen there
+(SPEEDS): one in-game day lasts DAY_SECONDS of animation (4 minutes at 1x, 2 at 2x,
+1 at 4x), and Space pauses it with everything
 else. The time of day's look (geometry/lighting.py LOOKS: the light, the glow,
 the lamp, the sun and the temperature shift) blends smoothly between the four
 times (look_at): night until 03:00, dawn at 06:00, day at 12:00, dusk at 18:00,
@@ -29,8 +30,9 @@ from geometry.weather import TITLES
 
 DAY_SECONDS = 240.0                 # one in-game day, in seconds of animation at 1x
 HOUR_SECONDS = DAY_SECONDS / 24.0
-SPEEDS = {"auto": 1.0, "auto4": 4.0}   # the Time list's Auto entries
-AUTO_TITLES = {"auto": "Auto", "auto4": "Auto 4\u00d7"}
+SPEEDS = {"x1": 1.0, "x2": 2.0, "x4": 4.0}   # the Time list's speeds
+SPEED_TITLES = {"x1": "1\u00d7", "x2": "2\u00d7", "x4": "4\u00d7"}
+DEFAULT_SPEED = "x1"
 START_HOUR = 8.0                    # a new clock starts at 08:00 on day 1
 # The time of day's look at these hours, blended between (smoothly) and round the clock.
 KEYS = ((3.0, "night"), (6.0, "dawn"), (12.0, "day"), (18.0, "dusk"), (21.0, "night"))
@@ -76,6 +78,18 @@ def name_at(hour):
         if h >= start:
             name = key
     return name
+
+
+def auto_title(speed):
+    """What Auto says at this speed: "Auto", "Auto 2\u00d7"."""
+    return "Auto" if speed == DEFAULT_SPEED else f"Auto {SPEED_TITLES[speed]}"
+
+
+def saved_time(time, speed):
+    """A saved time and speed as (time, speed) now: Auto 4x was one entry before ("auto4")."""
+    if time == "auto4":
+        return "auto", "x4"
+    return time, speed if speed in SPEEDS else DEFAULT_SPEED
 
 
 def _span(hours):
@@ -124,17 +138,13 @@ class GameClock:
         return self.kinds[i + 1], self.starts[i + 1] - self.hours
 
     @property
-    def day(self):
-        return int(self.hours // 24.0) + 1
-
-    @property
     def hour(self):
         return self.hours % 24.0
 
     def text(self, weather=True):
-        """The readout: "Day 2 · 14:20", and with the forecast: " · Rain, then Clear in 2 h"."""
+        """The readout: "14:20", and with the forecast: " · Rain, then Clear in 2 h"."""
         minutes = int(self.hour * 60.0)
-        s = f"Day {self.day} \u00b7 {minutes // 60:02d}:{minutes % 60:02d}"
+        s = f"{minutes // 60:02d}:{minutes % 60:02d}"
         if weather:
             kind, wait = self.next_change()
             s += f" \u00b7 {TITLES[self.weather]}, then {TITLES[kind]} in {_span(wait)}"
@@ -143,6 +153,6 @@ class GameClock:
 
 def clock_data():
     """The numbers the page needs (build_web.py; web/clock.js)."""
-    return {"daySeconds": DAY_SECONDS, "speeds": SPEEDS, "autoTitles": AUTO_TITLES, "startHour": START_HOUR,
+    return {"daySeconds": DAY_SECONDS, "speeds": SPEEDS, "speedTitles": SPEED_TITLES, "defaultSpeed": DEFAULT_SPEED, "startHour": START_HOUR,
             "keys": KEYS, "names": NAMES, "weights": WEIGHTS, "slotHours": SLOT_HOURS, "short": SHORT, "sunHours": SUN_HOURS,
             "titles": TITLES}

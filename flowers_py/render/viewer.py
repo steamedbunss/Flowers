@@ -183,7 +183,7 @@ def _moving_actor(mesh, color_array, attributes, declarations, body, points=Fals
     uniforms.SetUniformf("uBounce", 0.0)   # the ground bounce (bounceAmount; FlowerView.set_lights)
     uniforms.SetUniform4f("uStress", [0.0, 0.0, 0.0, 0.0])
     uniforms.SetUniform4f("uStress2", [0.0, 0.0, 0.0, 0.0])   # hungry, overfed, wind-battered, 0
-    uniforms.SetUniform3f("uVital", [0.0, 0.0, 0.0])   # Flower Sim: decline, rest, poor bloom (render/motion.py)
+    uniforms.SetUniform4f("uVital", [0.0, 0.0, 0.0, 0.0])   # decline, rest, poor bloom, petal drop (render/motion.py)
     for name, axis in zip(AXIS_UNIFORMS, np.eye(3)):
         uniforms.SetUniform3f(name, [float(v) for v in axis])
     shader.GetFragmentCustomUniforms().SetUniform3f("uLight", [1.0, 1.0, 1.0])
@@ -215,6 +215,8 @@ class SceneLayer:
                                           POINT_DEC, POINT_IMPL, points=True)
         self.points_actor.GetProperty().SetPointSize(point_size)
         self.grow_clock = None
+        self.roots_clock = None   # the roots' own clock, when the life cycle has them apart (geometry/lifecycle.py)
+        self.life = None          # the plant's life in the Garden (geometry/lifecycle.py Life; ui/window.py _step_life)
         self.roots_actor = self.edge_actor = None
         if len(data.get("root_points", ())):
             roots = point_mesh(data["root_points"], data["root_colors"], data["root_seeds"], born=data["root_born"])
@@ -251,13 +253,15 @@ class SceneLayer:
         if self.edge_actor is not None:
             self.edge_actor.GetProperty().SetPointSize(max(size * EDGE_SCALE, size + EDGE_MIN))
 
-    def set_grow(self, seconds):
-        """The growth clock: seconds since the plant started growing (None: not yet)."""
-        self.grow_clock = seconds
+    def set_grow(self, seconds, roots=None):
+        """The growth clock: seconds since the plant started growing (None: not yet); roots: the
+        roots' own (default: the same)."""
+        self.grow_clock, self.roots_clock = seconds, roots
         clock = -1.0 if seconds is None else min(float(seconds), self.GROWN)
+        below = clock if roots is None else min(float(roots), self.GROWN)
         for actor in (self.points_actor, self.hair_actor, self.roots_actor, self.edge_actor):
             if actor is not None:
-                value = clock if (self.whole or actor in (self.roots_actor, self.edge_actor)) else self.GROWN
+                value = below if actor in (self.roots_actor, self.edge_actor) else clock if self.whole else self.GROWN
                 actor.GetShaderProperty().GetVertexCustomUniforms().SetUniformf("uGrow", value)
 
     @property
@@ -270,7 +274,8 @@ class SceneLayer:
     @property
     def roots_grown(self):
         born = self.data.get("root_born", ())
-        return self.grow_clock is not None and (not len(born) or self.grow_clock >= float(np.max(born)))
+        clock = self.grow_clock if self.roots_clock is None else self.roots_clock
+        return clock is not None and (not len(born) or clock >= float(np.max(born)))
 
     def set_uniform(self, name, value):
         self.values[name] = float(value)
@@ -289,13 +294,14 @@ class SceneLayer:
                 actor.GetShaderProperty().GetVertexCustomUniforms().SetUniform4f(name, value)
 
     def set_vital(self, vital):
-        """Flower Sim's look (geometry/sim.py vitality: decline, rest, poor bloom, 0..1 each)."""
-        vital = [round(float(v), 4) for v in vital]
+        """How it fares: decline, rest, poor bloom (geometry/sim.py vitality) and petal drop (the Garden's life
+        cycle, geometry/lifecycle.py), 0..1 each."""
+        vital = ([round(float(v), 4) for v in vital] + [0.0])[:4]
         if self.values.get("uVital") == vital:
             return
         self.values["uVital"] = vital
         for actor in self.actors:
-            actor.GetShaderProperty().GetVertexCustomUniforms().SetUniform3f("uVital", vital)
+            actor.GetShaderProperty().GetVertexCustomUniforms().SetUniform4f("uVital", vital)
 
     def set_light(self, light):
         """The weather's light (geometry/weather.py): every color times it."""
@@ -574,7 +580,7 @@ class FlowerView:
         self.soil_puddle = self.soil_crack = 0.0   # standing water, cracks (geometry/conditions.py puddles, cracks)
         self.stress = (0.0, 0.0, 0.0, 0.0)          # the plant on screen's (geometry/conditions.py)
         self.stress2 = (0.0, 0.0, 0.0, 0.0)         # its hungry, overfed, wind-battered
-        self.vital = (0.0, 0.0, 0.0)                # Flower Sim's look (geometry/sim.py vitality; 0 in the Garden)
+        self.vital = (0.0, 0.0, 0.0, 0.0)           # how it fares (geometry/sim.py vitality, geometry/lifecycle.py)
         # The lights (geometry/lighting.py): which are ticked on, and how bright; set_lights.
         self.lights_on, self.light_level = (), DEFAULT_LEVEL
         self.time_of_day = DEFAULT_TIME   # (geometry/lighting.py TIMES)
@@ -715,8 +721,10 @@ class FlowerView:
         """Move the growth clocks on by dt seconds of animation (every frame;
         cheap: a uniform), times the growth speed."""
         for layer in self.layers:
+            if layer.life is not None and not layer.life.quick:
+                continue   # grown: the days age it now (ui/window.py _step_life)
             if layer.grow_clock is not None and layer.grow_clock < GROW_DONE and dt > 0:
-                layer.set_grow(layer.grow_clock + dt * self.grow_speed)
+                layer.set_grow(layer.grow_clock + dt * self.grow_speed, layer.roots_clock)
 
     def set_grow_speed(self, speed):
         """How fast the plants grow (GROW_SPEEDS; 2: in half the time). It
@@ -823,8 +831,9 @@ class FlowerView:
         self.stress2 = tuple(float(v) for v in stress2)
 
     def set_vital(self, vital):
-        """Flower Sim's look of the plant on screen (geometry/sim.py vitality): failing, resting, a poor bloom."""
-        self.vital = tuple(float(v) for v in vital)
+        """How the plant on screen fares: failing, resting, a poor bloom (Flower Sim, geometry/sim.py vitality),
+        its petals dropping (the Garden's life cycle, geometry/lifecycle.py)."""
+        self.vital = (tuple(float(v) for v in vital) + (0.0,))[:4]
 
     def show_sim(self, sim, stages):
         """Show this Flower Sim run (geometry/sim.py Sim) on the plant on screen, whose growth stages
@@ -837,7 +846,7 @@ class FlowerView:
             self.set_weather(sim.weather_kind)
         self.stress = sim.cond.stress_vector()
         self.stress2 = sim.cond.stress_vector2()
-        self.vital = vitality(sim)
+        self.set_vital(vitality(sim))
         self.set_soil_wet(wet_look(sim.cond.water), puddles(sim.cond.water), cracks(sim.cond.water))
         from geometry.sim import MULCH_TIME
         from geometry.stake import mulch_look
@@ -936,7 +945,8 @@ class FlowerView:
             self.weather_layer.set_point_size(self._point_size(), line_width_for(*size))
 
     def set_reserve(self, reserve):
-        """Keep the bottom eserve of the window (a fraction of its height) clear: Flower Sim's dock."""
+        """Keep the bottom 
+eserve of the window (a fraction of its height) clear: Flower Sim's dock."""
         if reserve != self.reserve:
             self.reserve = reserve
             self.fit_window(force=True)

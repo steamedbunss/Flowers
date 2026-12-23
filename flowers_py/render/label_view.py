@@ -238,6 +238,7 @@ class LabelOverlay:
         self.card_renderer.SetLayer(3)
         self.card_renderer.InteractiveOff()
         render_window.AddRenderer(self.card_renderer)
+        self._avoid, self._floor = (), None  # the menu and the growth slider, as update() last had them
         self.window = render_window
         self.glow = Shapes(self.renderer, 0)
         self.fills, self.lines = Shapes(self.renderer, 1), Shapes(self.renderer, 2)
@@ -326,7 +327,8 @@ class LabelOverlay:
         """The stressed plant's labels say what it shows (geometry/symptoms.py)."""
         stress = dict(zip(STRESSES, getattr(view, "stress", (0.0,) * len(STRESSES))))
         note = getattr(view, "needs_note", "")
-        cards = [symptom_card(label["part"], stress, note) for label in self.layout.labels]
+        harmed = getattr(view, "harmed", None)   # (Flower Sim's; None in the Garden)
+        cards = [symptom_card(label["part"], stress, note, harmed) for label in self.layout.labels]
         if cards == self._symptoms:
             return
         self._symptoms = cards
@@ -350,6 +352,7 @@ class LabelOverlay:
         hover: what hit() found under the pointer; floor: the labels stay above it, pixels)."""
         width, height = self.window.GetSize()
         s = self.scale or 1.0
+        self._avoid, self._floor = avoid, floor  # the card keeps clear of them too
         if not show:
             self.open = None  # its label is going: so is the card
             if self.layout is None or all(a < 0.01 for a in self.layout.alpha):
@@ -381,9 +384,12 @@ class LabelOverlay:
                                          self._sizes, s, avoid, dt, show, roots_shown, grown, floor,
                                          gust=getattr(getattr(view, "weather", None), "gust", 0.0),
                                          stress=getattr(view, "stress", (0.0, 0.0, 0.0, 0.0)),
-                                         vital=getattr(view, "vital", (0.0, 0.0, 0.0)),
+                                         vital=getattr(view, "vital", (0.0, 0.0, 0.0, 0.0)),
                                          stress2=getattr(view, "stress2", (0.0, 0.0, 0.0, 0.0)),
-                                         sway=0.0 if getattr(view, "staked", False) else 1.0)
+                                         sway=0.0 if getattr(view, "staked", False) else 1.0,
+                                         open_label=self.open if show else None,
+                                         card_size=(CARD_W * s, self._card_cache[6])
+                                         if self._card_cache is not None and self._card_cache[0] == self.open else None)
         hot = hover[1] if hover is not None and hover[0] == "label" else self.open
         for i, (actor, o) in enumerate(zip(self.texts, self.placed)):
             a = o["alpha"]
@@ -432,7 +438,7 @@ class LabelOverlay:
         _, title, body, note, th, bh, card_h, (close_w, close_h) = self._card_cache
         card_w = CARD_W * s
         o = self.placed[i]
-        x, y = card_place(o, card_w, card_h, width, height, s, self.placed)
+        x, y = self.layout.card_at or card_place(o, card_w, card_h, width, height, s, self.placed, self._avoid, self._floor)
         a = min(1.0, o["alpha"] / DIM)  # full strength while its label shows (even dimmed)
         outline = rounded(x, y, card_w, card_h, CARD_RADIUS * s)
         self.card_fill.polygon(outline, (*CARD_FILL[:3], CARD_FILL[3] * a))

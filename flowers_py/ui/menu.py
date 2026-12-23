@@ -8,12 +8,12 @@
     │  ├ Auto (forecast)  Rain │     Conditions panel (the oldest closes to make room); items on a
     │  ├ Clear                 │     line, the chosen one lit; a closed group says its value)
     │  └ ...                   │
-    │ Time    Auto 4× · Dusk   │
+    │ Time    Auto 2× · Dusk   │
     │ Soil  Light  View ...    │
     └──────────────────────────┘
-    Day 2 · 14:20 · Rain ...        (ui/conditions_panel.py, under the sidebar)
+    14:20 · Rain ...        (ui/conditions_panel.py, under the sidebar)
     Soil: moist · 18 °C · Happy
-    Water  ──[████]──●──  50 %        Growth ──●──┬───┬──── 3.2 / 7.8 s (ui/growth_bar.py,
+    Water  ──[████]──●──  50 %        Life ──┬──●┬───┬── Age 4 of 9 (ui/growth_bar.py,
                                                              bottom middle of what is left)
 
 The sidebar is a column on the left: the title, the Flower Sim button, the
@@ -29,6 +29,8 @@ from qtpy.QtWidgets import (QAbstractItemView, QGraphicsDropShadowEffect, QLabel
 
 import catalog
 from ui.conditions_panel import WIDTH as PANEL_W, ConditionsPanel
+from geometry.clock import DEFAULT_SPEED, auto_title
+from geometry.lighting import TIME_TITLES, TIMES
 from ui.growth_bar import GrowthBar
 from ui.loader import Loader
 from ui.side_tree import SideTree
@@ -244,7 +246,9 @@ class Menu(QObject):
     speed_clicked = Signal()
     weather_chosen = Signal(str)   # a kind of weather, or "auto", from the Weather group
     soil_chosen = Signal(str)      # a kind of soil, or "best", from the Soil group
-    time_chosen = Signal(str)      # dawn, day, dusk or night, or auto / auto4 (geometry/clock.py)
+    time_chosen = Signal(str)      # dawn, day, dusk or night
+    time_auto_clicked = Signal()   # Time: Auto on or off
+    clock_speed_chosen = Signal(str)   # how fast the clock runs (geometry/clock.py SPEEDS)
     sim_clicked = Signal()          # the Flower Sim / Flower Garden button (ui/window.py toggle_play)
     lights_changed = Signal(object, object)   # the Light group: brightness level, lights on (geometry/lighting.py)
 
@@ -284,9 +288,6 @@ class Menu(QObject):
         self.tree.resized.connect(self.layout)
         self.growth_bar = GrowthBar(parent)
         self.conditions = ConditionsPanel(parent)
-        from geometry.lighting import TIME_TITLES
-        from geometry.clock import AUTO_TITLES
-        self.time_titles = dict(TIME_TITLES, **AUTO_TITLES)
         self.light_level, self.lights_on = "normal", ()
         self.growth_on, self.speed = True, 1.0
         from ui.sim_panel import HelpCard, SimPanel
@@ -295,11 +296,14 @@ class Menu(QObject):
         self.help_card = HelpCard(parent)   # How to play Flower Sim, in the middle
         self.sim_panel.help_clicked.connect(self.open_help)
         self.sim_panel.resized.connect(self.layout)
+        from ui.story_card import StoryCard
+        self.story = StoryCard(parent)      # Flower Sim's "What's happening" card, under the flower's name
+        self.story.resized.connect(self.layout)
         self.play = "garden"
         self.buttons = [self.sim_button, self.menu_button]
         self.widgets = [self.title, *self.buttons, self.status, self.name, self.description, self.soil, self.search.edit,
                         self.tree, self.growth_bar, self.conditions, self.search.list, self.sim_panel,
-                        *self.sim_panel.extras, self.help_card]
+                        *self.sim_panel.extras, self.story, self.help_card]
         # Report pointer moves over the controls too (Qt only does for widgets
         # that ask), so Follow cursor keeps tracking over the menu like the page.
         for widget in (*self.buttons, self.search.edit, self.search.list, self.search.list.viewport()):
@@ -330,7 +334,11 @@ class Menu(QObject):
         elif group == "weather":
             self.weather_chosen.emit(item)
         elif group == "time":
-            self.time_chosen.emit(item)
+            from geometry.clock import SPEEDS
+            if item == "auto":
+                self.time_auto_clicked.emit()
+            else:
+                (self.clock_speed_chosen if item in SPEEDS else self.time_chosen).emit(item)
         elif group == "soil":
             self.soil_chosen.emit(item)
         elif group == "light":
@@ -348,7 +356,7 @@ class Menu(QObject):
                 self.mode_clicked.emit()
 
     def current(self, group):
-        """The group's chosen item ("auto" while Weather or Time is Auto)."""
+        """The group's chosen item (Weather: "auto" while it is Auto; Time: None then)."""
         return self.tree.chosen.get(group)
 
     def _plant_value(self):
@@ -368,14 +376,15 @@ class Menu(QObject):
         self.tree.set_chosen("soil", choice)
         self.tree.set_value("soil", "Best" if choice == "best" else SOIL_TITLES[choice])
 
-    def set_time(self, time, title=None):
-        """The Time group: the time of day now (geometry/lighting.py TIMES), or Auto / Auto 4x (the clock
-        runs it; geometry/clock.py) with title saying the time it is."""
-        title = title or self.time_titles[time]
-        self.tree.set_chosen("time", time)
-        self.tree.set_value("time", title)
-        self.tree.set_tag("time", "auto", title.split(" \u00b7 ")[-1] if time == "auto" and " \u00b7 " in title else "")
-        self.tree.set_tag("time", "auto4", title.split(" \u00b7 ")[-1] if time == "auto4" and " \u00b7 " in title else "")
+    def set_time(self, time, auto=False, speed=DEFAULT_SPEED):
+        """The Time group: the time of day now (geometry/lighting.py TIMES), whether the clock runs it (Auto),
+        and the clock's speed (geometry/clock.py SPEEDS)."""
+        self.tree.set_toggle("time", "auto", auto)
+        self.tree.set_chosen("time-speed", speed)
+        self.tree.set_chosen("time", None if auto else time)
+        for key in TIMES:
+            self.tree.set_tag("time", key, "now" if auto and key == time else "")
+        self.tree.set_value("time", (auto_title(speed) + " \u00b7 " if auto else "") + TIME_TITLES[time])
 
     def set_clock(self, text):
         """The clock's readout on the Conditions panel ("" hides it); the panel grows a line for it."""
@@ -462,15 +471,22 @@ class Menu(QObject):
         self._plant_value()
 
     def avoid_rects(self, pad=4):
-        """Where the menu is (logical px, x0, y0, x1, y1): the part labels keep clear of it."""
+        """Where the menu is (logical px, x0, y0, x1, y1): the part labels keep clear of it.
+        (What is along the bottom is their floor instead: labels_floor.)"""
         rects = []
         for widget in (*self.buttons, self.status, self.name, self.description, self.soil, self.search.edit,
-                       self.tree, self.conditions, self.search.list, self.sim_panel, *self.sim_panel.extras,
-                       self.help_card):
+                       self.tree, self.conditions, self.search.list, self.story, self.help_card):
             if widget.isVisible():
                 g = widget.geometry()
                 rects.append((g.x() - pad, g.y() - pad, g.x() + g.width() + pad, g.y() + g.height() + pad))
         return rects
+
+    def labels_floor(self):
+        """The part labels stay above this (logical px): the life bar; Flower Sim: the dock and the hint over it."""
+        if self.play == "sim":
+            tops = [w.y() for w in (self.sim_panel, self.sim_panel.hint) if w.isVisible()]
+            return min(tops) - 4 if tops else None
+        return self.growth_bar.y() - 4 if self.growth_bar.isVisible() else None
 
     def set_locked(self, locked):
         """While a new scene is being made: search, Random and Refresh are disabled."""
@@ -590,6 +606,9 @@ class Menu(QObject):
         narrow_open = narrow and self.drawer_open   # the open drawer covers the info block
         for widget in (self.name, self.description, self.soil):
             widget.setVisible(not narrow_open)
+        story_y = info_top + name_h + 5 + max(desc_h, 18) + 3 + SOIL_LINE + (9 if narrow else 14)
+        self.story.place(info_x + info_w, story_y, info_w, narrow)
+        self.story.setVisible(sim and self.story.message is not None and not narrow_open)
 
         card = self.help_card
         card.setFixedWidth(min(400, w - 2 * margin))

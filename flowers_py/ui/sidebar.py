@@ -2,21 +2,23 @@
 
     Plant    Growth on · 1×     each group, closed, says what it is set to now;
     Weather  Auto · Rain        one is open at a time, its items under it on a
-    Time     Auto 4× · Dusk     line, the chosen one lit
+    Time     Auto 2× · Dusk     line, the chosen one lit
     Soil     Best
     Light    Normal · 4 on
     View     Follow cursor
 
 Item kinds: "choice" (one of the group's, lit when chosen), "toggle" (on or off,
 said on the right), "action" (does something: Random, Refresh), "cycle" (steps
-through values: the growth speed), "head" (a small heading, not an item).
+through values: the growth speed), "head" (a small heading, not an item). A group
+with two lists of choices (Time: a speed, a time of day) names the second one's
+"set"; the others' is their group.
 
 No Qt here: ui/side_tree.py draws it in the app, build_web.py puts GROUPS and
-ICONS in the page (web/template.html). Icons are drawn for this app: 24 x 24,
+ICONS in the page (web/sidebar.js). Icons are drawn for this app: 24 x 24,
 round-capped strokes (svg()).
 """
 import catalog
-from geometry.clock import AUTO_TITLES
+from geometry.clock import SPEED_TITLES, SPEEDS
 from geometry.lighting import LEVEL_TITLES, LEVELS, LIGHTS, TIME_TITLES, TIMES
 from geometry.lighting import TITLES as LIGHT_TITLES
 from geometry.weather import KINDS, TITLES as WEATHER_TITLES
@@ -94,8 +96,8 @@ LEVEL_ICONS = {"soft": "dim", "normal": "half", "bright": "bright"}
 LIGHT_ICONS = {"lamp": "lamp", "fill": "fill", "bounce": "bounce", "glow": "glow"}
 
 
-def _item(key, title, icon, kind="choice"):
-    return {"key": key, "title": title, "icon": icon, "kind": kind}
+def _item(key, title, icon, kind="choice", **more):   # garden=True: Flower Sim hides it (the clock is the Garden's)
+    return {"key": key, "title": title, "icon": icon, "kind": kind, **more}
 
 
 GROUPS = [
@@ -105,8 +107,9 @@ GROUPS = [
     {"key": "weather", "title": "Weather", "icon": "cloud", "sim": False, "items": [
         _item("auto", "Auto (forecast)", "wand")] + [_item(k, WEATHER_TITLES[k], WEATHER_ICONS[k]) for k in KINDS]},
     {"key": "time", "title": "Time", "icon": "clock", "sim": True, "items": [
-        _item("auto", AUTO_TITLES["auto"], "clock"), _item("auto4", AUTO_TITLES["auto4"], "fast")]
-        + [_item(k, TIME_TITLES[k], TIME_ICONS[k]) for k in TIMES]},
+        _item("auto", "Auto", "clock", "toggle", garden=True), _item("speed", "Speed", "", "head", garden=True)]
+        + [_item(k, SPEED_TITLES[k], "fast", set="time-speed", garden=True) for k in SPEEDS]
+        + [_item("times", "Time of day", "", "head")] + [_item(k, TIME_TITLES[k], TIME_ICONS[k]) for k in TIMES]},
     {"key": "soil", "title": "Soil", "icon": "spade", "sim": False, "items": [
         _item("best", "Best for each flower", "star")]
         + [_item(k, v["name"], SOIL_ICONS.get(k, "loam")) for k, v in catalog.SOILS.items()]},
@@ -121,11 +124,13 @@ GROUP_KEYS = tuple(g["key"] for g in GROUPS)
 TIPS = {   # what each item does (its tooltip)
     ("plant", "random"): "Choose a random flower",
     ("plant", "refresh"): "Generate another version of this flower",
-    ("plant", "growth"): "On: each new flower grows. Off: it blows in whole (G)",
+    ("plant", "growth"): "On: each new flower grows, then lives its life with the clock. Off: it blows in whole and stays in bloom (G)",
     ("plant", "speed"): "How fast plants grow: 1× or 2× (2)",
     ("weather", "auto"): "The weather changes on its own, from a forecast",
-    ("time", "auto"): "Day and night go round: a day in 4 minutes",
-    ("time", "auto4"): "Day and night go round 4 times as fast: a day in 1 minute",
+    ("time", "auto"): "On: day and night go round at the speed chosen. Off: it stays the time it is",
+    ("time", "x1"): "With Time or Weather on Auto: a day in 4 minutes",
+    ("time", "x2"): "With Time or Weather on Auto: a day in 2 minutes",
+    ("time", "x4"): "With Time or Weather on Auto: a day in 1 minute",
     ("view", "follow"): "Move the cursor to tilt the flower (M)",
     ("view", "drag"): "Drag to turn the flower all the way round (M)",
     ("view", "labels"): "Show the names of the flower's parts (L)",

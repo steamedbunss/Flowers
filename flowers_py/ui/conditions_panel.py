@@ -1,6 +1,6 @@
 """The Conditions panel at the bottom left: the soil's water, the temperature, its food and the wind.
 
-    Day 2 · 14:20 · Rain, then Clear in 2 h      (only while the clock runs: geometry/clock.py)
+    14:20 · Rain, then Clear in 2 h      (only while the clock runs: geometry/clock.py)
     Soil: moist · 18 °C · Happy
     Water        ──────[████████]──●───────   50 %
     Temperature  ───[██████████]●──────────   18 °C

@@ -4,12 +4,13 @@ The page runs this folder's Python code in the browser (Pyodide). It carries
 a copy of the code it needs (catalog.py, geometry/*.py, render/wind.py,
 render/fit.py and web/web_entry.py), so it opens with a double-click like Flowers.html, no
 server. Run this again after changing that code or the page itself
-(web/template.html):
+(web/template.html and the files it pulls in: web/*.css, web/*.js):
 
     python build_web.py
 """
 import json
 import os
+import re
 import sys
 from dataclasses import asdict
 
@@ -20,6 +21,21 @@ from version import __version__  # noqa: E402
 HERE = os.path.dirname(os.path.abspath(__file__))
 TEMPLATE = os.path.join(HERE, "web", "template.html")
 OUT = os.path.join(os.path.dirname(HERE), "Flower Garden.html")
+# The page's parts (web/page.css, web/worker.js, web/core.js ...): a line /*@FILE:name@*/ in the template is
+# replaced by web/name, in place and in order, so they run exactly as if they were one file. The main script's
+# parts share one <script>: what one defines, the later ones use.
+FILE_LINE = re.compile(r"^/\*@FILE:([\w.-]+)@\*/$", re.M)
+
+
+def with_parts(page):
+    """The template with each /*@FILE:name@*/ line replaced by web/name."""
+    def part(match):
+        with open(os.path.join(HERE, "web", match.group(1)), encoding="utf-8") as f:
+            text = f.read()
+        if "</script" in text.lower():
+            raise SystemExit(f"web/{match.group(1)} must not contain </script (it would end the page's script)")
+        return text[:-1] if text.endswith("\n") else text
+    return FILE_LINE.sub(part, page)
 
 
 def sources():
@@ -50,12 +66,13 @@ def page_text():
     from geometry import weather as w
     from geometry import sim
     from geometry import clock
+    from geometry import lifecycle, story
     from ui.sidebar import sidebar_data
     from render import motion, wind
     from render import weather as particles
 
     with open(TEMPLATE, encoding="utf-8") as f:
-        page = f.read()
+        page = with_parts(f.read())
     values = {
         "/*@VERSION@*/''": script_json(__version__),
         "<!--@VERSION@-->": __version__,
@@ -97,6 +114,7 @@ def page_text():
             "droopDown": motion.DROOP_DOWN, "droopHead": motion.DROOP_HEAD, "droopLeaf": motion.DROOP_LEAF,
             "curl": motion.CURL, "shut": motion.SHUT, "leanSide": motion.LEAN_SIDE, "leanDown": motion.LEAN_DOWN,
             "stems": [float(motion._STEMS[0]), float(motion._STEMS[2])], "cards": symptoms.CARDS,
+            "risks": symptoms.RISKS, "harmed": symptoms.HARMED, "harmsAt": symptoms.HARMS_AT,
             "feed": {f.type: catalog.feed_of(f.type) for f in catalog.FLOWERS}, "feedRange": cd.FEED_RANGE,
             "windOf": {f.type: catalog.wind_of(f.type) for f in catalog.FLOWERS}, "windTolerance": cd.WIND_TOLERANCE,
             "soilFood": cd.SOIL_FOOD, "mineralize": cd.MINERALIZE, "leach": cd.LEACH, "builds": cd.BUILDS,
@@ -105,14 +123,19 @@ def page_text():
         "/*@STAKE@*/[]": script_json([round(float(v), 4) for v in __import__("numpy").hstack(
             __import__("geometry.stake", fromlist=["build_stake"]).build_stake()).ravel()]),
         "/*@SIM_JS@*/": open(os.path.join(HERE, "web", "sim.js"), encoding="utf-8").read().replace("</", "<\\/"),
+        "/*@STORY@*/{}": script_json(story.story_data()),
+        "/*@STORY_JS@*/": open(os.path.join(HERE, "web", "story.js"), encoding="utf-8").read().replace("</", "<\\/"),
         "/*@CLOCK@*/{}": script_json(clock.clock_data()),
+        "/*@LIFE@*/{}": script_json(lifecycle.life_data()),
+        "/*@LIFE_JS@*/": open(os.path.join(HERE, "web", "lifecycle.js"), encoding="utf-8").read().replace("</", "<\\/"),
         "/*@SIDEBAR@*/{\"groups\": [], \"icons\": {}, \"tips\": {}}": script_json(sidebar_data()),
         "/*@CLOCK_JS@*/": open(os.path.join(HERE, "web", "clock.js"), encoding="utf-8").read().replace("</", "<\\/"),
-        "/*@SOILS@*/{}": script_json({"soils": catalog.SOILS, "notes": catalog.SOIL_NOTES, "fade": motion.SOIL_FADE}),
+        "/*@SOILS@*/{}": script_json({"soils": catalog.SOILS, "notes": catalog.SOIL_NOTES, "fade": motion.SOIL_FADE,
+                                      "firstId": motion.SOIL_FIRST_ID, "layerAlpha": motion.LAYER_ALPHA}),
     }
     for marker, value in values.items():
         if page.count(marker) != 1:
-            raise SystemExit(f"{marker} should be in web/template.html once")
+            raise SystemExit(f"{marker} should be in web/template.html or its parts (web/*.js) once")
         page = page.replace(marker, value)
     return page
 

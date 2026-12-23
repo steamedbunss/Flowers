@@ -516,7 +516,7 @@ class SimPanel(QFrame):
         text_w = self.hint.fontMetrics().horizontalAdvance(self.hint.text()) + 30
         hint_w = min(hint_w, max(text_w, 160))
         self.hint.setFixedWidth(hint_w)
-        self.hint.setFixedHeight(self.hint.heightForWidth(hint_w))
+        self.hint.setFixedHeight(max(self.hint.heightForWidth(hint_w), 0))   # (-1 without a text)
         self.hint.move((w - hint_w) // 2, max(above - self.hint.height(), 0))
         if self._pop_for is not None:
             self._move_pop(self._pop_for)

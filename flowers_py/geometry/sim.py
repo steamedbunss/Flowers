@@ -299,6 +299,7 @@ class Sim:
         self.time = 0.0
         self.dormant = False
         self.bloom = None            # health when it flowered
+        self.harmed = {"too_wet": 0.0, "overfed": 0.0}   # roots lost to it since it began (rot, burn)
         self.stable_for = 0.0
         self.trend = 0.0             # health change a second, smoothed
         self.result = None           # None while running; "won" / "lost"
@@ -436,9 +437,13 @@ class Sim:
         # roots
         good = self.roots / 100.0
         rot = ROT * (2.0 if self.needs.flower_type == "orchid" else 1.0)
-        self.roots -= rot * max(0.0, s["too_wet"] - TOLERATE) / (1.0 - TOLERATE) * dt
+        rotted = rot * max(0.0, s["too_wet"] - TOLERATE) / (1.0 - TOLERATE) * dt
+        self.roots -= rotted
         self.roots -= WITHER * max(0.0, s["too_dry"] - 0.3) / 0.7 * dt
-        self.roots -= BURN * max(0.0, s["overfed"] - TOLERATE) / (1.0 - TOLERATE) * dt
+        burnt = BURN * max(0.0, s["overfed"] - TOLERATE) / (1.0 - TOLERATE) * dt
+        self.roots -= burnt
+        self.harmed["too_wet"] = self.harmed["too_wet"] + rotted if s["too_wet"] >= SHOWS else 0.0
+        self.harmed["overfed"] = self.harmed["overfed"] + burnt if s["overfed"] >= SHOWS else 0.0
         if s["too_wet"] < SHOWS and s["too_dry"] < SHOWS and self.health > 10.0:
             self.roots += ROOT_HEAL * dt
         self.roots = clamp(self.roots, 0.0, 100.0)
@@ -551,7 +556,7 @@ def replay(scenario, log, ticks=None):
 
 
 PER_SECOND = round(1.0 / SIM_DT)   # ticks a sim second
-AUTO_NEXT = 5.0                    # s (wall clock) after a run ends before Autoplay starts the next seed
+AUTO_NEXT = 12.0                   # s (wall clock) after a run ends before Autoplay starts the next seed
 
 
 def bot_action(sim):

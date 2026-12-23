@@ -150,7 +150,7 @@ WIND = """
 # depth is squeezed into the nearest HI_DEPTH of the depth range (it keeps its
 # own order inside, so the part still covers itself correctly):
 #     z_ndc' = -1 + HI_DEPTH (z_ndc + 1)
-# The page does the same (web/template.html).
+# The page does the same (web/shaders.js).
 ROOTS_ID = 10
 HI_GAIN, HI_LIFT, HI_DIM = 1.3, 0.08, 0.55
 HI_DEPTH = 0.001
@@ -191,13 +191,19 @@ HI_FRAG = (f"\n  vec3 hiLit = min(ambientColor * {HI_GAIN} + {HI_LIFT}, vec3(1.0
 #     shown = (uGrow >= born),   glow = shown (1 - smoothstep(0, uGrowGlow, uGrow - born))
 # uGrowGlow = GROW_GLOW x the growth speed: the glow lasts GROW_GLOW seconds
 # whatever the speed (the clock runs 2x at 2x speed). The page has the same code
-# (web/template.html).
+# (web/shaders.js).
 GROW_GLOW = 0.35
 GROW_DEC = "in float born;\nout float growShow;\nout float growGlow;\n"
-GROW = """
-  float age = uGrow - born;
+# Once all its petals have dropped (uVital.w 1, the Garden's life cycle: geometry/lifecycle.py) the clock only runs
+# back, as the plant dies back: it crumbles, each point up to CRUMBLE seconds after its neighbors (by its seed),
+# without a glow, and its heads and leaves don't close again (OPEN_CLOCK).
+from geometry.lifecycle import CRUMBLE  # noqa: E402
+GROW = f"""
+  bool gone = uVital.w >= 1.0;
+  float age = uGrow - born - (gone ? {CRUMBLE:.4f} * seed : 0.0);
   growShow = step(0.0, age);
-  growGlow = growShow * (1.0 - smoothstep(0.0, uGrowGlow, age));"""
+  growGlow = gone ? 0.0 : growShow * (1.0 - smoothstep(0.0, uGrowGlow, age));"""
+OPEN_CLOCK = "(uVital.w >= 1.0 ? 1.0e6 : uGrow)"
 GROW_COLOR = "vec3(1.0, 0.96, 0.86)"
 
 # --- Opening (geometry/growth.py): buds swell and open, leaves unroll ---------
@@ -305,13 +311,15 @@ def open_up(points, opening, born, grow):
 #   overfed   leaf tips burn black-brown (fertilizer burn) on darker leaves; the
 #             roots brown and darken (the soil grows a white salt crust)
 #   wind      torn leaf edges brown in patches; petals bruise in brown spots
-# Flower Sim (geometry/sim.py vitality) adds uVital = (decline, rest, poor bloom),
-# each 0..1, (0, 0, 0) in the Garden:
+# uVital = (decline, rest, poor bloom, petal drop), each 0..1: how Flower Sim's plant fares (geometry/sim.py
+# vitality; no petal drop of its own) or where the Garden's is in its life (geometry/lifecycle.py Life.look):
 #   decline   a failing plant (health under 40; 1: dead) wilts by at least it,
 #             its leaves and stem brown and darken, its petals fade, its roots
 #             darken
 #   rest      dormant: its colors muted (faded toward gray), petals and leaves
-#   poor      a poor bloom: its petals faded
+#   poor      a poor bloom, or a fading one: its petals faded
+#   drop      its petals fall, one by one, the plant itself still upright; at 1 all have; the spent
+#             flower every other bouquet has browns with them
 from geometry.scene import ROOT as _STEMS  # noqa: E402
 DROOP_OUT, DROOP_DOWN, DROOP_HEAD, DROOP_LEAF = 0.38, 0.55, 1.25, 1.05
 # Shapes (render/motion.py droop): a too-dry leaf rolls up toward its upper side (its axis
@@ -336,7 +344,7 @@ YELLOW, BROWN, FROST, FADED = (0.78, 0.70, 0.26), (0.42, 0.27, 0.12), (0.78, 0.8
 BLEACH, PURPLE, SCORCH, BURN = (0.98, 0.94, 0.84), (0.40, 0.22, 0.46), (0.84, 0.77, 0.55), (0.22, 0.12, 0.06)
 _C = lambda c: "vec3({:.4f}, {:.4f}, {:.4f})".format(*c)  # noqa: E731
 GLSL_SYMPTOM = f"""
-float wiltOf(vec4 st, vec4 st2, vec3 v) {{
+float wiltOf(vec4 st, vec4 st2, vec4 v) {{
   return max(max(max(max(st.y, 0.8 * st.w), max(0.5 * st.x, 0.6 * st.z)), v.x), max(0.4 * st2.x, max(0.6 * st2.y, 0.7 * st2.z)));
 }}
 vec3 slump(vec3 p, float w, float lean) {{
@@ -351,7 +359,7 @@ vec3 turn(vec3 d, vec3 k, float ang) {{
   float c = cos(ang), s = sin(ang);
   return d * c + cross(k, d) * s + k * dot(k, d) * (1.0 - c);
 }}
-vec3 droop(vec3 p, vec3 pivot, vec3 axisK, vec4 st, vec4 st2, vec3 v) {{
+vec3 droop(vec3 p, vec3 pivot, vec3 axisK, vec4 st, vec4 st2, vec4 v) {{
   float w = wiltOf(st, st2, v);
   if (w <= 0.0) return p;
   float kind = length(axisK);
@@ -383,10 +391,10 @@ float torn(vec3 rest, float part, vec3 pivot, vec3 axisK, vec4 st2) {{   // 1: t
   float far = smoothstep({TEAR_FROM[0]:.4f}, {TEAR_FROM[1]:.4f}, length(rest - pivot));
   return cellHash(floor((rest - pivot) * {TEAR_CELL:.4f}) + 7.0) < {TEAR_MAX:.4f} * st2.z * far ? 1.0 : 0.0;
 }}
-float dropOf(vec4 st, vec3 v) {{
-  return max(v.x, {SHED_GARDEN:.4f} * smoothstep(0.9, 1.0, max(max(st.x, st.y), max(st.z, st.w))));
+float dropOf(vec4 st, vec4 v) {{
+  return max(max(v.x, v.w), {SHED_GARDEN:.4f} * smoothstep(0.9, 1.0, max(max(st.x, st.y), max(st.z, st.w))));
 }}
-vec3 shed(vec3 p, vec3 rest, float part, vec3 pivot, vec4 st, vec3 v) {{   // a loose petal cell falls to the soil
+vec3 shed(vec3 p, vec3 rest, float part, vec3 pivot, vec4 st, vec4 v) {{   // a loose petal cell falls to the soil
   if (part < {PETAL_IDS[0] - 0.5:.1f} || part > {PETAL_IDS[1] + 0.5:.1f}) return p;
   float drop = dropOf(st, v);
   if (drop <= 0.0) return p;
@@ -399,12 +407,12 @@ vec3 shed(vec3 p, vec3 rest, float part, vec3 pivot, vec4 st, vec3 v) {{   // a 
                    p.z + {SHED_SPREAD:.4f} * (out2.y + jit.y));
   return mix(p, land, f * f);
 }}
-vec4 symptomAmounts(vec3 p, float part, float s, vec3 pivot, vec3 axisK, vec4 st, vec4 st2, vec3 v, float t, out float dark, out float spark, out vec4 amt2) {{
+vec4 symptomAmounts(vec3 p, float part, float s, vec3 pivot, vec3 axisK, vec4 st, vec4 st2, vec4 v, float t, out float dark, out float spark, out vec4 amt2) {{
   vec4 amt = vec4(0.0);
   amt2 = vec4(0.0);
   dark = 1.0;
   spark = 0.0;
-  if (st == vec4(0.0) && st2 == vec4(0.0) && v == vec3(0.0)) return amt;   // a happy plant: nothing to do (most of the time)
+  if (st == vec4(0.0) && st2 == vec4(0.0) && v == vec4(0.0)) return amt;   // a happy plant: nothing to do (most of the time)
   float low = 1.0 - smoothstep({GROUND + 0.4:.4f}, {GROUND + 2.2:.4f}, p.y);
   float base = 1.0 - smoothstep({GROUND + 0.05:.4f}, {GROUND + 0.6:.4f}, p.y);
   float kind = length(axisK);
@@ -439,7 +447,7 @@ vec4 symptomAmounts(vec3 p, float part, float s, vec3 pivot, vec3 axisK, vec4 st
     amt.z = smoothstep(0.55, 1.0, st.z);
     spark = amt.z * step(0.985, fract(s * 91.0 + t * 0.35)) * 0.6;
   }}
-  if (v != vec3(0.0)) {{   // Flower Sim: failing, resting, a poor bloom
+  if (v != vec4(0.0)) {{   // failing, resting, a poor bloom
     if (abs(part - {LEAF_ID:.1f}) < 0.5) {{
       amt.y = max(amt.y, 0.75 * v.x); amt.w = max(amt.w, 0.7 * v.y); dark *= 1.0 - 0.25 * v.x - 0.15 * v.y;
     }} else if (abs(part - {STEM_ID:.1f}) < 0.5) {{
@@ -449,6 +457,8 @@ vec4 symptomAmounts(vec3 p, float part, float s, vec3 pivot, vec3 axisK, vec4 st
     }} else if (part > 0.5) {{
       amt.y = max(amt.y, 0.75 * v.x);
       amt.w = max(amt.w, max(0.2 * v.x, max(0.6 * v.y, 0.75 * v.z))); dark *= 1.0 - 0.45 * v.x - 0.15 * v.y;
+    }} else {{   // the spent flower (no part of its own) browns as the others' petals fall
+      amt.y = max(amt.y, 0.75 * v.w); amt.w = max(amt.w, 0.3 * v.w); dark *= 1.0 - 0.35 * v.w;
     }}
   }}
   return amt;
@@ -484,7 +494,7 @@ def _turn(d, k, ang):
     return d * c + np.cross(k, d) * s + k * (k * d).sum(axis=1, keepdims=True) * (1 - c)
 
 
-NO_VITAL = (0.0, 0.0, 0.0)
+NO_VITAL = (0.0, 0.0, 0.0, 0.0)   # (the functions take Flower Sim's three too: no petal drop)
 NO_STRESS2 = (0.0, 0.0, 0.0, 0.0)
 
 
@@ -496,8 +506,8 @@ def wilt_of(stress, vital=NO_VITAL, stress2=NO_STRESS2):
 
 def droop(points, opening, stress, vital=NO_VITAL, stress2=NO_STRESS2):
     """GLSL droop in NumPy: the rest positions (N, 3) of a plant this stressed
-    (wet, dry, cold, hot; stress2: hungry, overfed, wind), with their opening data (N, 6); vital: Flower Sim's
-    (decline, rest, poor)."""
+    (wet, dry, cold, hot; stress2: hungry, overfed, wind), with their opening data (N, 6); vital: how it
+    fares (decline, rest, poor, petal drop)."""
     p = np.asarray(points, dtype=float)
     w = wilt_of(stress, vital, stress2)
     if w <= 0:
@@ -554,7 +564,7 @@ def torn(rest, part_ids, opening, stress2=NO_STRESS2):
 
 
 def drop_of(stress, vital=NO_VITAL):
-    return max(vital[0], SHED_GARDEN * float(_smooth(0.9, 1.0, np.array([max(stress)]))[0]))
+    return max(vital[0], vital[3] if len(vital) > 3 else 0.0, SHED_GARDEN * float(_smooth(0.9, 1.0, np.array([max(stress)]))[0]))
 
 
 def shed(points, rest, part_ids, opening, stress, vital=NO_VITAL):
@@ -626,7 +636,7 @@ def symptom_colors(points, colors, part_ids, seeds, opening, stress, t, vital=NO
     frost = _smooth(0.55, 1.0, np.array([cold]))[0]
     amt[above, 2] = frost
     spark = np.where(above, frost * (((s * 91.0 + t * 0.35) % 1.0) >= 0.985) * 0.6, 0.0)
-    down, rest, poor = vital
+    down, rest, poor = vital[:3]
     if any(vital):
         for where, brown, fade, darker, dim in ((leaf, 0.75, 0.7, 0.25, 0.15), (stem, 0.7, 0.6, 0.2, 0.15),
                                                 (root, 0.6, 0.0, 0.3, 0.0), (bloom, 0.75, 0.0, 0.45, 0.15)):
@@ -634,6 +644,10 @@ def symptom_colors(points, colors, part_ids, seeds, opening, stress, t, vital=NO
             amt[where, 3] = np.maximum(amt[where, 3], fade * rest)
             dark[where] *= 1 - darker * down - dim * rest
         amt[bloom, 3] = np.maximum(amt[bloom, 3], max(0.2 * down, 0.6 * rest, 0.75 * poor))
+        spent, fallen = part <= 0.5, vital[3] if len(vital) > 3 else 0.0
+        amt[spent, 1] = np.maximum(amt[spent, 1], 0.75 * fallen)
+        amt[spent, 3] = np.maximum(amt[spent, 3], 0.3 * fallen)
+        dark[spent] *= 1 - 0.35 * fallen
     mix = lambda a, b, k: a + (np.asarray(b) - a) * k[:, None]  # noqa: E731
     c = mix(c, YELLOW, amt[:, 0])
     c = mix(c, BROWN, amt[:, 1])
@@ -766,9 +780,9 @@ HAIR_DEC = ("//VTK::PositionVC::Dec\nin float seed;\nin vec3 hairVec;\nin float 
 SYM = ("  vec3 sunk = shed(droop(opened.xyz, openPivot, openAxis, uStress, uStress2, uVital), opened.xyz, partId, openPivot, uStress, uVital);\n"
        "  symAmt = symptomAmounts(opened.xyz, partId, seed, openPivot, openAxis, uStress, uStress2, uVital, uT, symDark, symSpark, symAmt2);\n")
 TORN = "\n  growShow *= 1.0 - torn(opened.xyz, partId, openPivot, openAxis, uStress2);"
-POINT_IMPL = ("vec4 opened = openUp(vertexMC.xyz, openPivot, openAxis, born, uGrow);\n" + SYM + LAMP +
+POINT_IMPL = ("vec4 opened = openUp(vertexMC.xyz, openPivot, openAxis, born, " + OPEN_CLOCK + ");\n" + SYM + LAMP +
               "  vec3 movedP = mix(sunk, displaceRest(sunk, seed, uT) + gustOffset(sunk, uGust, uT), uSway);" + GROW + TORN + _hi("partId") + WIND + HI_FRONT)
-HAIR_IMPL = ("vec4 opened = openUp(vertexMC.xyz, openPivot, openAxis, born, uGrow);\n" + SYM + LAMP +
+HAIR_IMPL = ("vec4 opened = openUp(vertexMC.xyz, openPivot, openAxis, born, " + OPEN_CLOCK + ");\n" + SYM + LAMP +
              "  vec3 movedP = mix(sunk, displaceRest(sunk, seed, uT) + gustOffset(sunk, uGust, uT), uSway)"
              " + hairTip * opened.w * hairOffset(hairVec, seed, uT);"
              + GROW + TORN + _hi("partId") + WIND + HI_FRONT)

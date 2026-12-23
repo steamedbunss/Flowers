@@ -6,11 +6,14 @@ conditions.SHOWS), the labels of the parts that show it change: "Leaf" becomes
 Each part shows its strongest stress that has a card here (CARDS); a part with
 none keeps its own label. Gentle: the plant recovers when its conditions do.
 
-symptom_card(part, stress, needs_note) -> (title, text, note) or None
+symptom_card(part, stress, needs_note, harmed) -> (title, text, note) or None
     stress: {"too_wet": 0..1, ...}; needs_note: what this flower likes
-    (the card's note, e.g. "Lily: happiest at 30-65 % water and 10-24 °C").
+    (the card's note, e.g. "Lily: happiest at 30-65 % water and 10-24 °C");
+    harmed: Flower Sim's count of the roots lost (geometry/sim.py Sim.harmed).
+The roots are only "at risk" (RISKS) until the harm is real: in the Sim, once
+HARMED roots are lost; in the Garden, which has no such count, from HARMS_AT.
 needs_note(title, needs) -> that note, from conditions.Needs.
-The page has the same (web/template.html symptomCard; CARDS goes over in
+The page has the same (web/controls.js symptomCard; CARDS goes over in
 build_web.py's conditions data).
 """
 from .conditions import SHOWS, STRESSES
@@ -121,6 +124,22 @@ for _part in _MIDDLE:
                                  "Frost has settled on the flower's middle. Its pollen and stigma are delicate; "
                                  "a hard frost can stop it setting seed.")}
 
+# The roots before the harm is done: the soil is wrong already, the roots are still sound.
+RISKS = {
+    "too_wet": ("Roots at risk",
+                "The soil is so wet that the roots are running out of air. They are still sound: if the soil "
+                "drains now, they won't rot."),
+    "overfed": ("Roots at risk",
+                "Fertilizer salts are building up around the roots. They are still sound: water washes the "
+                "salts away before they burn."),
+}
+HARMED, HARMS_AT = 1.0, 0.4
+
+
+def harm_is_real(name, stress, harmed=None):
+    """Whether this stress has begun to harm the roots (else they are only at risk)."""
+    return harmed[name] >= HARMED if harmed is not None else stress.get(name, 0.0) >= HARMS_AT
+
 
 def needs_note(title, needs):
     """The card's note: what this flower likes (needs: geometry/conditions.py Needs)."""
@@ -128,7 +147,7 @@ def needs_note(title, needs):
     return f"{title}: happiest at {w0:.0f}–{w1:.0f} % water, {t0:.0f}–{t1:.0f} °C and {f0:.0f}–{f1:.0f} food."
 
 
-def symptom_card(part, stress, note=""):
+def symptom_card(part, stress, note="", harmed=None):
     """(title, text, note) for this part of a plant this stressed, or None: it shows nothing."""
     cards = CARDS.get(part)
     if not cards:
@@ -138,4 +157,6 @@ def symptom_card(part, stress, note=""):
         return None
     _, name = max(shown)
     title, text = cards[name]
+    if part == "roots" and name in RISKS and not harm_is_real(name, stress, harmed):
+        title, text = RISKS[name]
     return title, text, note

@@ -103,8 +103,8 @@ FLOWER_NOTES = {
                         "them off.",
     ("petal", "rose"): "Wild roses have five petals; garden roses have many more, because breeding turned "
                        "stamens into extra petals.",
-    ("petal", "daisy"): "Each \"petal\" is really a ray floret. The name comes from \"day's eye\": the "
-                        "flower closes at night and opens again in the morning.",
+    ("petal", "daisy"): "Each \"petal\" is really a ray floret. The name comes from \"day's eye\", after the "
+                        "small lawn daisy, which closes at night. This is its larger cousin, the Shasta daisy.",
     ("petal", "aster"): "Each \"petal\" here is really a ray floret: a tiny flower with one long petal.",
     ("petal", "cornflower"): "Each frilly \"petal\" is really a floret, open like a little trumpet.",
     ("petal", "iris"): "An iris has three drooping falls (sepals) and three upright standards (petals).",

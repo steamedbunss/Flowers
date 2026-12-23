@@ -145,6 +145,7 @@ function makeSimModel(D) {
       this.active = { cover: 0.0, heat: 0.0, mulch: 0.0 };
       this.staked = false;
       this.ticks = 0; this.time = 0.0; this.dormant = false; this.bloom = null; this.stableFor = 0.0;
+      this.harmed = { too_wet: 0.0, overfed: 0.0 };   // roots lost to it since it began (rot, burn)
       this.trend = 0.0; this.result = null; this.reason = '';
       this.log = []; this.script = []; this.replaying = false; this.carry = 0.0;
       this.hinted = false;   // hints showed during the run (the sim screen sets it)
@@ -233,9 +234,13 @@ function makeSimModel(D) {
 
       const good = this.roots / 100.0;
       const rot = D.ROT * (this.needs.type === 'orchid' ? 2.0 : 1.0);
-      this.roots -= rot * Math.max(0.0, s.too_wet - D.TOLERATE) / (1.0 - D.TOLERATE) * dt;
+      const rotted = rot * Math.max(0.0, s.too_wet - D.TOLERATE) / (1.0 - D.TOLERATE) * dt;
+      this.roots -= rotted;
       this.roots -= D.WITHER * Math.max(0.0, s.too_dry - 0.3) / 0.7 * dt;
-      this.roots -= D.BURN * Math.max(0.0, s.overfed - D.TOLERATE) / (1.0 - D.TOLERATE) * dt;
+      const burnt = D.BURN * Math.max(0.0, s.overfed - D.TOLERATE) / (1.0 - D.TOLERATE) * dt;
+      this.roots -= burnt;
+      this.harmed.too_wet = s.too_wet >= C.SHOWS ? this.harmed.too_wet + rotted : 0.0;
+      this.harmed.overfed = s.overfed >= C.SHOWS ? this.harmed.overfed + burnt : 0.0;
       if (s.too_wet < C.SHOWS && s.too_dry < C.SHOWS && this.health > 10.0) this.roots += D.ROOT_HEAL * dt;
       this.roots = clamp(this.roots, 0.0, 100.0);
 

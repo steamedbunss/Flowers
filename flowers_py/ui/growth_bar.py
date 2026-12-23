@@ -1,18 +1,19 @@
-"""The growth slider at the bottom of the window: where the plant is in its growth.
+"""The life bar at the bottom of the window: where the plant is in its life.
 
-    Growth  ──●─────┬──────┬───────────┬──────────────  3.2 / 7.8 s
-                  Roots  Stem   Leaves      Flower
+    Life  ──────┬──────┬────┬────●─────┬──────┬──────┬────  Age 4 of 9
+           Seed  Growing Bud   Bloom   Fading   Withering  Rest
 
-It shows the plant's growth clock (render/viewer.py SceneLayer.grow_clock)
-from just planted to fully grown, with a mark where each stage starts
-(geometry/growth.py stages). Dragging it (or clicking on it) moves the
-growth to that moment, backward too; while the button is held the plant
-stands still there, and on letting go it carries on growing from there (or
-stays, if Space has paused it). With the keyboard (Tab to it): Left/Right
-move it by STEP seconds (Shift: 1 s), Home/End to the start/end.
+It shows the plant's life (geometry/lifecycle.py Life) from seed to rest, each
+stage as long as its days, its name in the middle; the stage it is in always
+says its name, the others where there is room. Dragging it (or clicking on it)
+shows the plant at that moment, backward too; while the button is held it
+stands still there, and on letting go it lives on (a plant not yet in full
+bloom grows up quickly; after that the Garden's clock ages it). With the
+keyboard (Tab to it): Left/Right move it by STEP days (Shift: a day), Home/End
+to the start/end.
 
 Greyed out, and not draggable, while Growth is off (the bouquet is shown
-whole) and while bouquets change.
+whole, in bloom) and while bouquets change.
 
 Like the loader it is a small OpenGL widget composited on top
 (WA_AlwaysStackOnTop): it changes every frame while the plant grows, and an
@@ -23,12 +24,14 @@ from qtpy.QtCore import QPointF, QRectF, Qt, Signal
 from qtpy.QtGui import QColor, QFont, QFontMetricsF, QPainter, QPen
 from qtpy.QtOpenGLWidgets import QOpenGLWidget
 
+from geometry.lifecycle import KIND_TITLES, STAGES, STILL, stage_text, starts_of
+
 HEIGHT = 46
 TRACK_Y = 15            # the track's middle, from the top
 KNOB = 6.5              # the knob's radius
-SIDE_W = 56             # room for "Growth" on the left
+SIDE_W = 46             # room for "Life" on the left
 TIME_W = 78             # and the time on the right
-STEP = 0.25             # seconds per arrow key
+STEP = 0.1              # days per arrow key
 INK = QColor(245, 245, 245)
 GLOW = QColor(255, 245, 219)   # the growing tips' glow (render/motion.py GROW_COLOR)
 PINK = QColor("#f3b4c3")       # keyboard focus, like the buttons
@@ -36,7 +39,7 @@ PINK = QColor("#f3b4c3")       # keyboard focus, like the buttons
 
 class GrowthBar(QOpenGLWidget):
     scrub_started = Signal()
-    scrubbed = Signal(float)    # the growth clock dragged to (seconds)
+    scrubbed = Signal(float)    # the day dragged to
     scrub_ended = Signal()
 
     def __init__(self, parent):
@@ -49,8 +52,8 @@ class GrowthBar(QOpenGLWidget):
         self.font_small.setPixelSize(11)
         self.font_text = QFont(self.font())
         self.font_text.setPixelSize(12)
-        self.stages, self.end = [], 1.0
-        self.value = 0.0
+        self.kind, self.starts, self.end = "perennial", starts_of("perennial"), starts_of("perennial")[-1]
+        self.value, self.stage, self.text, self.says = 0.0, 0, "", ""
         self.active = False       # can be dragged (Growth on, the plant growing or grown)
         self.dragging = False
         self.setFixedHeight(HEIGHT)
@@ -58,20 +61,27 @@ class GrowthBar(QOpenGLWidget):
 
     # -- state -----------------------------------------------------------------------
 
-    def set_stages(self, growth):
-        """The bouquet's stages and end (geometry/growth.py stages)."""
-        self.stages = [(str(name), float(t)) for name, t in growth.get("stages", [])]
-        self.end = max(float(growth.get("end", 1.0)), 0.1)
-        self.update()
+    def set_kind(self, kind):
+        """The plant's kind of life (geometry/lifecycle.py KINDS): its stages' lengths."""
+        if kind != self.kind:
+            self.kind, self.starts = kind, starts_of(kind)
+            self.end = self.starts[-1]
+            self.update()
 
-    def set_value(self, seconds):
-        """The growth clock now (seconds; None: not started). It repaints only
-        when what it shows changes: its text (tenths of a second) or its knob
-        (by a pixel); repainting this widget redraws the window's picture too."""
-        value = min(max(0.0 if seconds is None else float(seconds), 0.0), self.end)
-        before = (f"{self.value:.1f}", round(self._x(self.value)))
-        self.value = value
-        if (f"{value:.1f}", round(self._x(value))) != before:
+    def show_life(self, life, flower_type, still=False):
+        """Where this plant is in its life; still: the clock is stopped.
+        It repaints only when what it shows changes: its text, its stage or its knob (by a pixel); repainting
+        this widget redraws the window's picture too."""
+        value, stage, text = min(max(life.days, 0.0), self.end), life.stage, life.text()
+        before = (self.text, self.stage, round(self._x(self.value)))
+        self.value, self.stage, self.text = value, stage, text
+        if self.active:
+            says = (f"{STAGES[stage][1]}. {stage_text(flower_type, stage)} {STILL + ' ' if still else ''}"
+                    f"({KIND_TITLES[self.kind]}. Drag to see it at any moment of its life.)")
+            if says != self.says:
+                self.says = says
+                self.setToolTip(says)
+        if (text, stage, round(self._x(value))) != before:
             self._announce()
             self.update()
 
@@ -81,13 +91,14 @@ class GrowthBar(QOpenGLWidget):
             if not active and self.dragging:
                 self._stop()
             self.setCursor(Qt.PointingHandCursor if active else Qt.ArrowCursor)
-            self.setToolTip("Drag to see the plant at any moment of its growth" if active
-                            else "Growth (turn Growth on to use it)")
+            self.says = ""
+            if not active:
+                self.setToolTip("Its life, from seed to rest (turn Growth on to use it)")
             self._announce()
             self.update()
 
     def _announce(self):
-        self.setAccessibleName(f"Growth: {self.value:.1f} of {self.end:.1f} seconds"
+        self.setAccessibleName(f"Life: {STAGES[self.stage][1]}, {self.text.lower()}"
                                + ("" if self.active else ", unavailable"))
 
     # -- geometry ----------------------------------------------------------------------
@@ -96,11 +107,11 @@ class GrowthBar(QOpenGLWidget):
         """The track's left and right ends (x)."""
         return SIDE_W, max(SIDE_W + 10, self.width() - TIME_W)
 
-    def _x(self, seconds):
+    def _x(self, days):
         x0, x1 = self._track()
-        return x0 + (x1 - x0) * seconds / self.end
+        return x0 + (x1 - x0) * days / self.end
 
-    def _seconds(self, x):
+    def _days(self, x):
         x0, x1 = self._track()
         return min(max((x - x0) / max(x1 - x0, 1) * self.end, 0.0), self.end)
 
@@ -130,7 +141,7 @@ class GrowthBar(QOpenGLWidget):
         self.scrub_ended.emit()
 
     def _drag_to(self, x):
-        self.value = self._seconds(x)
+        self.value = self._days(x)
         self.scrubbed.emit(self.value)
         self._announce()
         self.update()
@@ -184,36 +195,40 @@ class GrowthBar(QOpenGLWidget):
             p.setBrush(Qt.NoBrush)
             p.drawRoundedRect(QRectF(0.5, 0.5, self.width() - 1, self.height() - 1), 12, 12)
 
-        # "Growth" and the time.
+        # "Life" and its age.
         p.setFont(self.font_text)
         p.setPen(color(INK, 0.8))
-        p.drawText(QRectF(12, y - 9, SIDE_W - 12, 18), Qt.AlignLeft | Qt.AlignVCenter, "Growth")
+        p.drawText(QRectF(12, y - 9, SIDE_W - 12, 18), Qt.AlignLeft | Qt.AlignVCenter, "Life")
         p.setPen(color(INK, 0.7))
         p.drawText(QRectF(x1 + 10, y - 9, TIME_W - 14, 18), Qt.AlignLeft | Qt.AlignVCenter,
-                   f"{self.value:.1f} / {self.end:.1f} s")
+                   self.text)
 
-        # The track: grown part bright, the rest faint.
+        # The track: lived part bright, the rest faint.
         xv = self._x(self.value)
         p.setPen(QPen(color(INK, 0.22), 2, Qt.SolidLine, Qt.RoundCap))
         p.drawLine(QPointF(xv, y), QPointF(x1, y))
         p.setPen(QPen(color(GLOW, 0.85), 3, Qt.SolidLine, Qt.RoundCap))
         p.drawLine(QPointF(x0, y), QPointF(xv, y))
 
-        # Stage marks and names (a name that would run into the one before is left out).
-        p.setFont(self.font_small)
-        metrics = QFontMetricsF(self.font_small)
-        last_right = -1e9
-        for name, start in self.stages:
+        # Stage marks, and their names: the stage it is in first, then the others where there is room.
+        for start in self.starts[:-1]:
             x = self._x(start)
-            reached = self.value >= start
-            p.setPen(QPen(color(INK, 0.75 if reached else 0.35), 1))
+            p.setPen(QPen(color(INK, 0.75 if self.value >= start else 0.35), 1))
             p.drawLine(QPointF(x, y - 5), QPointF(x, y + 5))
-            w = metrics.horizontalAdvance(name)
-            left = min(max(x - w / 2, 2), self.width() - w - 2)
-            if left > last_right + 6:
-                p.setPen(color(INK, 0.85 if reached else 0.45))
-                p.drawText(QRectF(left, y + 7, w + 4, 20), Qt.AlignLeft | Qt.AlignVCenter | Qt.TextDontClip, name)
-                last_right = left + w
+        taken = []
+        bold = QFont(self.font_small)
+        bold.setWeight(QFont.DemiBold)
+        for i in [self.stage] + [i for i in range(len(STAGES)) if i != self.stage]:
+            now, name = i == self.stage, STAGES[i][1]
+            font = bold if now else self.font_small
+            w = QFontMetricsF(font).horizontalAdvance(name)
+            left = self._x((self.starts[i] + self.starts[i + 1]) / 2) - w / 2
+            if any(left - 3 < b and left + w + 3 > a for a, b in taken):
+                continue
+            taken.append((left - 3, left + w + 3))
+            p.setFont(font)
+            p.setPen(color(INK, 1.0 if now else 0.7 if self.value >= self.starts[i] else 0.45))
+            p.drawText(QRectF(left, y + 7, w + 4, 20), Qt.AlignLeft | Qt.AlignVCenter | Qt.TextDontClip, name)
 
         # The knob.
         p.setPen(QPen(QColor(0, 0, 0, int(140 * fade)), 1.5))
