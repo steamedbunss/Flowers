@@ -2,7 +2,7 @@
 
     Seed > Sprout > Growing > Bud > Bloom > Fading > Seed set > Withering > Rest > (round again)
 
-One model for the app and the page (web/lifecycle.js is the same, line for line; checks/check_lifecycle.py
+One model for the app and the page (web/garden/lifecycle.js is the same, line for line; checks/check_lifecycle.py
 runs both). It owns the stages, their order and lengths (DAYS, in the Garden's days, geometry/clock.py), what
 each kind of plant does (catalog.py LIFE: annual, perennial, bulb), what each stage says (stage_text) and how
 it looks (Life.look).
@@ -200,7 +200,7 @@ class Life:
 
 
 def life_data():
-    """What the page needs (build_web.py; web/lifecycle.js)."""
+    """What the page needs (build_web.py; web/garden/lifecycle.js)."""
     return {"stages": STAGES, "days": DAYS, "kindTitles": KIND_TITLES, "budPart": BUD_PART, "opening": OPENING,
             "settle": SETTLE, "crumble": CRUMBLE, "dieback": DIEBACK, "strainHours": STRAIN_HOURS, "slowed": SLOWED,
             "haste": HASTE, "poor": [POOR_FROM, POOR_TO, POOR_MAX], "text": TEXT, "restText": REST_TEXT,

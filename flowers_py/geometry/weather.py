@@ -1,7 +1,7 @@
 """The weather in the box: what each kind brings, and its particles.
 
 render/weather.py draws it (the particles move on the graphics card) and keeps
-its state; the page does the same (web/weather.js), with the numbers and
+its state; the page does the same (web/shared/weather.js), with the numbers and
 particles from here.
 
 Kinds (the Weather list shows them in this order; W goes to the next):
@@ -201,7 +201,7 @@ def lit(state, scene=(1.0, 1.0, 1.0)):
 class WeatherState:
     """The weather now: its kind and what it has brought so far (see the
     module docstring). step(dt) moves it on by dt seconds of animation (it
-    stands still while paused). The page does the same (web/weather.js)."""
+    stands still while paused). The page does the same (web/shared/weather.js)."""
 
     def __init__(self, kind="clear"):
         self.kind = kind

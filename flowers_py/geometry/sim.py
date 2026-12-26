@@ -42,7 +42,7 @@ through a run of weather). Each has its objective, time limit and charges.
 make_scenario keeps only scenarios that a simple careful player (bot_action)
 wins, so every one is fair; doing nothing usually loses.
 
-The page does the same (web/sim.js; build_web.py sim_data brings the numbers;
+The page does the same (web/garden/sim.js; build_web.py sim_data brings the numbers;
 checks/check_sim.py compares whole runs). Random numbers come from mulberry32 (the same in JavaScript), not Python's
 random, so both make the same scenarios.
 """
@@ -236,7 +236,7 @@ def make_scenario(mode, seed):
 
 
 def sim_data():
-    """What web/sim.js needs (build_web.py puts it in the page; checks/check_sim.py gives it to node)."""
+    """What web/garden/sim.js needs (build_web.py puts it in the page; checks/check_sim.py gives it to node)."""
     from geometry import conditions as cd
     from geometry import weather as w
     needs = {}

@@ -7,7 +7,7 @@
 It shows a message of the story (geometry/story.py, which decides what is said and when) with a line down its
 left side in the message's color. In a narrow window it is one line, the title, which opens when clicked. The
 menu (ui/menu.py) places it; the window (ui/window.py _step_sim) gives it the message. The page's is
-web/story_card.js.
+web/garden/story_card.js.
 """
 from qtpy.QtCore import QPointF, QRectF, Qt, Signal
 from qtpy.QtGui import QColor, QPainter, QPen

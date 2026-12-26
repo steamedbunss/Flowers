@@ -12,7 +12,7 @@ One message at a time, held long enough to read (_hold: real seconds, whatever t
 shown by rank: trouble, then actions, then stages; facts only when nothing else is going on. Your own action
 is answered at once; Autoplay's wait their turn. At 4x (FAST) only the important ones show.
 
-The page does the same (web/story.js, line for line; story_data brings the words; checks/check_story.py
+The page does the same (web/garden/story.js, line for line; story_data brings the words; checks/check_story.py
 compares whole runs).
 """
 import catalog
@@ -150,7 +150,7 @@ def more_of(flower_type):
 
 
 def story_data():
-    """What web/story.js needs (build_web.py puts it in the page)."""
+    """What web/garden/story.js needs (build_web.py puts it in the page)."""
     names = ("RANK CUTS_IN FAST FAST_RANK MIN_SHOW HOLD PER_CHAR HOLD_MIN HOLD_MAX START_MAX LINGER FACT_HOLD WAIT "
              "AGAIN_BELOW LIGHT HURT LIT STAGES TROUBLE BETTER LEAFY RANGE ABOUT_STRESS HURTS HELPS NEXT ENDS HURT_MOST HURT_NONE "
              "HELPED_MOST HELPED_NONE CARD_TITLE FACT_TITLES")

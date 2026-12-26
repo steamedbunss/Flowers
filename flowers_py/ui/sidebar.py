@@ -14,7 +14,7 @@ with two lists of choices (Time: a speed, a time of day) names the second one's
 "set"; the others' is their group.
 
 No Qt here: ui/side_tree.py draws it in the app, build_web.py puts GROUPS and
-ICONS in the page (web/sidebar.js). Icons are drawn for this app: 24 x 24,
+ICONS in the page (web/shared/sidebar.js). Icons are drawn for this app: 24 x 24,
 round-capped strokes (svg()).
 """
 import catalog
@@ -79,6 +79,7 @@ ICONS = {
     "pointer": "M6 3.5l12 7.2-5.3 1.5-2.4 5.3z",
     "orbit": "M3.5 12c0 2.3 3.8 4.2 8.5 4.2s8.5-1.9 8.5-4.2-3.8-4.2-8.5-4.2M13.5 5.8L11.7 7.8l1.8 2",
     "tag": "M3.5 12V3.5H12l8.5 8.5-8.5 8.5zM7.5 7.5h.01",
+    "gauge": "M4.5 17.5a8.5 8.5 0 1 1 15 0zM12 14l3.5-5M12 14h.01",
     # the rest of the sidebar
     "gamepad": "M6.5 8.5h11a3.5 3.5 0 0 1 3.5 3.5v1.5a3 3 0 0 1-5.5 1.7L14 13.5h-4l-1.5 1.7A3 3 0 0 1 3 13.5V12a3.5 3.5 0 0 1 3.5-3.5zM8 10.5v3M6.5 12h3M15.5 12h.01M17.5 12h.01",
     "flower": _circle(12, 12, 2) + _circle(12, 6.5, 2.8) + _circle(12, 17.5, 2.8) + _circle(6.5, 12, 2.8) + _circle(17.5, 12, 2.8),
@@ -120,6 +121,9 @@ GROUPS = [
         _item("follow", "Follow cursor", "pointer"), _item("drag", "Drag 360", "orbit"),
         _item("labels", "Part labels", "tag", "toggle")]},
 ]
+PAGE_ONLY = {   # group: more items, which only the page has (sidebar_data)
+    "view": [_item("fps", "Frame rate", "gauge", "toggle")],
+}
 GROUP_KEYS = tuple(g["key"] for g in GROUPS)
 TIPS = {   # what each item does (its tooltip)
     ("plant", "random"): "Choose a random flower",
@@ -134,6 +138,7 @@ TIPS = {   # what each item does (its tooltip)
     ("view", "follow"): "Move the cursor to tilt the flower (M)",
     ("view", "drag"): "Drag to turn the flower all the way round (M)",
     ("view", "labels"): "Show the names of the flower's parts (L)",
+    ("view", "fps"): "Show how many pictures are drawn each second (F)",
 }
 
 
@@ -146,4 +151,5 @@ def svg(name, color="currentColor", size=24, width=1.7):
 
 def sidebar_data():
     """What the page needs (build_web.py)."""
-    return {"groups": GROUPS, "icons": ICONS, "tips": {f"{g}.{i}": t for (g, i), t in TIPS.items()}}
+    groups = [{**g, "items": g["items"] + PAGE_ONLY.get(g["key"], [])} for g in GROUPS]
+    return {"groups": groups, "icons": ICONS, "tips": {f"{g}.{i}": t for (g, i), t in TIPS.items()}}

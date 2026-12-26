@@ -18,7 +18,7 @@ have (geometry/conditions.py): rain refills the soil and washes food out, sunny
 afternoons dry it, cold nights chill the plant.
 
 Choosing a time or a weather by hand turns that Auto off. The page does the
-same (web/clock.js, with the numbers from clock_data; checks/check_clock.py
+same (web/shared/clock.js, with the numbers from clock_data; checks/check_clock.py
 compares them).
 """
 
@@ -152,7 +152,7 @@ class GameClock:
 
 
 def clock_data():
-    """The numbers the page needs (build_web.py; web/clock.js)."""
+    """The numbers the page needs (build_web.py; web/shared/clock.js)."""
     return {"daySeconds": DAY_SECONDS, "speeds": SPEEDS, "speedTitles": SPEED_TITLES, "defaultSpeed": DEFAULT_SPEED, "startHour": START_HOUR,
             "keys": KEYS, "names": NAMES, "weights": WEIGHTS, "slotHours": SLOT_HOURS, "short": SHORT, "sunHours": SUN_HOURS,
             "titles": TITLES}

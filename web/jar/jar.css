@@ -1,0 +1,137 @@
+  /* The Jar (web/jar/): the room on a canvas of its own over the flowers', and its panel where the Garden has the conditions */
+  #jarView{position:fixed;inset:0;width:100%;height:100%;display:block;z-index:1;touch-action:none}
+  #jarView[hidden]{display:none}
+  /* The page opens in the Jar: the bare wall of its room until that is ready, and before the scripts have run nothing else */
+  body:not(.jar) #jarPanel,body:not(.jar) #jarStory,body:not(.jar) #jarLabels,body:not(.jar) #jarFail{display:none!important}
+  /* (in the Jar they stand before a bright window) */
+  html:not([data-theme="light"]) body.jar :is(#placeSwitch,#themeToggle,#sideTreeBox){background:rgba(10,12,15,.72)}
+  html:not([data-theme="light"]) body.jar .st-value{color:rgba(255,255,255,.75)}
+  /* Its panel: a line with the day, then eight tiles. A tile's slider or buttons (its drawer) open above them, so that they stay where they are. */
+  #jarPanel{--tile:rgba(255,255,255,.085);--faint:#8f9390;position:fixed;left:28px;bottom:20px;width:290px;z-index:2;box-sizing:border-box;padding:8px;border-radius:12px;background:rgba(12,13,17,.84);color:#f5f5f5;font:12px system-ui,sans-serif;user-select:none}
+  #jarPanel [hidden]{display:none}
+  #jarPanel svg{flex:none;width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+  #jarHead{display:flex;align-items:center;gap:9px;height:24px;padding-left:3px;font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap}
+  #jarTemp{color:var(--ink-dim)}
+  #jarTemp.sun,#jarWarn{color:var(--s-warm)}
+  #jarWarn{margin:5px 3px 0;line-height:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #jarPhoto{display:grid;place-items:center;width:30px;height:24px;margin-left:auto;padding:0;border:0;border-radius:8px;background:none;color:inherit;cursor:pointer;opacity:.85}
+  #jarPhoto svg{width:19px;height:19px}
+  #jarPhoto:hover{opacity:1;background:rgba(255,255,255,.1)}
+  #jarTiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin-top:8px}
+  .jar-tile{position:relative;border-radius:8px;background:var(--tile)}
+  .jar-tile:has(.tile[aria-expanded="true"]){box-shadow:inset 0 0 0 1px var(--ink-dim)}
+  #jarPanel .tile{display:grid;gap:4px;width:100%;padding:6px 0 10px 6px;border:0;border-radius:8px;background:none;color:inherit;font:inherit;text-align:left;white-space:nowrap;cursor:pointer}
+  #jarPanel .tile:hover{background:rgba(255,255,255,.06)}
+  .tile>b{font-weight:400;color:var(--ink-dim)}
+  .tile>span{display:flex;align-items:center;gap:3px;height:17px}
+  .tile em{font-style:normal;font-variant-numeric:tabular-nums}
+  .jar-tile[data-wet="soaked"] em{font-size:.92em}   /* (the longest word) */
+  #jarPanel .jar-tile.long .tile>span{gap:1px;margin-left:-2px}#jarPanel .jar-tile.long svg{width:11px;flex:none}.jar-tile.long em{font-size:.79em;letter-spacing:-.02em}   /* ("Overgrown") */
+  .jar-tile.off .tile>:is(b,span){color:var(--faint)}   /* (shut, or turned off) */
+  .jar-tile.busy .tile{animation:jar-busy .6s ease-in-out infinite alternate}
+  @keyframes jar-busy{to{opacity:.5}}
+  .jar-dot{position:absolute;right:0;top:0;width:24px;height:25px;padding:0;border:0;border-radius:8px;background:none;cursor:pointer}   /* its Auto: a full green dot, or an empty ring */
+  .jar-dot::after{content:"";display:block;box-sizing:border-box;width:7px;height:7px;margin:auto;border:1.5px solid var(--faint);border-radius:50%}
+  .jar-dot[aria-pressed="true"]::after{border-color:var(--s-good);background:var(--s-good)}
+  .jar-dot:hover::after{transform:scale(1.35)}
+  .jar-tile[data-tile="water"] svg{color:var(--wet);fill:var(--wet);fill-opacity:.3}
+  .tile .bar{position:absolute;left:6px;right:6px;bottom:4px;height:3px;border-radius:2px;background:var(--track-rest);overflow:hidden}
+  .tile .bar b{display:block;height:100%;border-radius:2px;background:var(--wet)}
+  .jar-tile[data-wet="dry"]{--wet:#f0935a}.jar-tile[data-wet="low"]{--wet:#ecc94f}.jar-tile[data-wet="moist"]{--wet:#8fd488}.jar-tile[data-wet="wet"]{--wet:#6db8f2}.jar-tile[data-wet="soaked"]{--wet:#b79bf5}
+  .jar-drawer{margin-top:8px;padding:6px 10px;border-radius:8px;background:var(--tile)}
+  .jar-drawer>div{display:flex;align-items:center;gap:6px;min-height:24px}
+  .jar-drawer>div+div:not([hidden]){margin-top:6px}
+  .jar-drawer .jar-auto{flex:1;padding:0 4px;white-space:nowrap}
+  #jarSure:not([hidden]){display:block}
+  #jarSure>div{display:flex;align-items:center;gap:6px;min-height:24px}
+  #jarSure span{flex:1.3}
+  #jarPanel #jarKinds{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin-bottom:8px}
+  .jar-kind{flex:1;display:grid;justify-items:center;gap:3px;padding:5px 0 4px;border:0;border-radius:8px;background:none;color:var(--ink-dim);font:inherit;cursor:pointer}   /* what to plant in, all to the same scale */
+  .jar-kind:nth-child(n+9){grid-column:span 2}   /* (the two in the last row have the long names) */
+  .jar-kind b{font-weight:400}
+  #jarPanel .jar-kind svg{width:30px;height:41px;stroke-width:1.3px}
+  .jar-kind path{vector-effect:non-scaling-stroke}
+  .jar-kind:hover{background:var(--tile)}
+  .jar-kind[aria-pressed="true"]{background:var(--tile);box-shadow:inset 0 0 0 1px var(--ink-dim);color:inherit}
+  .jar-kind[aria-pressed="true"] svg{color:var(--s-good)}
+  #jarPanel .cond-row{height:auto;min-height:24px}
+  #jarPanel .cond-row span{width:auto;opacity:1}
+  #jarPanel .cond-row output{width:36px;text-align:right;opacity:1}
+  #jarPanel :is(.tile,.jar-dot,.jar-kind,#jarPhoto):focus-visible{outline:2px solid #f3b4c3;outline-offset:-1px}
+  @media(prefers-reduced-motion:reduce){.jar-tile.busy .tile{animation:none}}
+  /* Its photo (web/jar/photo.js): the picture over everything, and a bar with how far it is */
+  #jarShot{position:fixed;inset:0;z-index:7}
+  #jarShot[hidden]{display:none}
+  #jarShot canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#14161a;transform:scale(1.004)}
+  #jarShot>div{position:absolute;left:50%;bottom:24px;transform:translateX(-50%);box-sizing:border-box;width:min(380px,calc(100vw - 32px));display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 14px 12px;border-radius:14px;background:rgba(12,13,17,.86);color:#f5f5f5;font:13px system-ui,sans-serif}
+  #jarShotSays{flex:1;min-width:0;font-variant-numeric:tabular-nums}
+  #jarShot .jar-auto{height:28px;padding:0 13px;border-radius:14px}
+  #jarShot i{flex:none;width:100%;height:3px;border-radius:2px;background:rgba(255,255,255,.16);overflow:hidden}
+  #jarShot b{display:block;width:0;height:100%;background:var(--s-good)}
+  body.jar-photo :is(#sidebar,#menuToggle,#jarPanel,#jarStory,#jarLabels,#partCard){visibility:hidden!important}
+  .jar-auto{flex:none;height:22px;padding:0 9px;border:1px solid rgba(255,255,255,.25);border-radius:11px;background:transparent;color:inherit;font:inherit;cursor:pointer;opacity:.75}
+  .jar-auto:disabled{opacity:.35;cursor:default}
+  .jar-auto:hover:not(:disabled){opacity:1;background:rgba(255,255,255,.1)}
+  .jar-auto[aria-pressed="true"]{border-color:#9fd89f;color:#9fd89f;opacity:1}
+  .jar-auto:focus-visible{outline:2px solid #f3b4c3;outline-offset:2px}
+  /* Its "What's happening" card (web/jar/card.js): bottom right, across from the panel. Small screens: one line, tapped
+     open; there it stands above the panel (--jar-above: the panel's height), or on a low one still at the right. */
+  #jarStory{--mark:rgba(255,255,255,.45);position:fixed;right:28px;bottom:20px;width:310px;z-index:2;box-sizing:border-box;padding:11px 14px 12px;border:1px solid rgba(255,255,255,.2);border-left:3px solid var(--mark);background:rgba(12,13,17,.8);color:#fff;font:13px/1.45 system-ui,sans-serif;transition:border-color .3s}
+  #jarStory[hidden]{display:none}
+  #jarStory.better,#jarStory.event{--mark:var(--s-good)}
+  #jarStory.trouble{--mark:var(--s-pink)}
+  #jarStory.action{--mark:#ffe08a}
+  #jarStory button{display:block;width:100%;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:left;pointer-events:none}
+  #jarStory small{display:block;margin-bottom:1px;color:rgba(255,255,255,.6);font-size:11px}
+  #jarStory strong{font-size:15px;font-weight:600}
+  #jarStory i{display:none}
+  #jarStory p{margin:4px 0 0;color:rgba(255,255,255,.88)}
+  #jarStory p.note{color:rgba(255,255,255,.66)}
+  #jarStory p:empty{display:none}
+  #jarStory.fresh strong,#jarStory.fresh p{animation:story-in .35s ease-out}
+  @media(prefers-reduced-motion:reduce){#jarStory,#jarStory.fresh *{animation:none!important;transition:none}}
+  @media(max-width:760px),(max-height:480px){
+    #jarStory{padding:0;background:rgba(12,13,17,.92)}
+    #jarStory button{display:flex;align-items:center;gap:8px;min-height:40px;box-sizing:border-box;padding:8px 12px;pointer-events:auto;cursor:pointer}
+    #jarStory small{display:none}
+    #jarStory strong{flex:1;font-size:14px}
+    #jarStory i{display:block;width:7px;height:7px;margin:4px 4px 0 0;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(225deg);opacity:.7}
+    #jarStory.open i{margin-top:-4px;transform:rotate(45deg)}
+    #jarStory button:focus-visible{outline:2px solid #f3b4c3;outline-offset:-2px}
+    #jarStory>div{padding:0 12px 11px}
+    #jarStory>div p:first-child{margin-top:0}
+    #jarStory:not(.open)>div{display:none}
+  }
+  @media(max-width:760px){#jarStory{left:28px;right:auto;bottom:calc(var(--jar-above,166px) + 28px);width:min(330px,calc(100vw - 56px))}}
+  @media(max-width:760px){body.jar:has(#sidebar.open) #jarStory{visibility:hidden}}   /* (it would lie over the open menu) */
+  @media(max-width:600px){#jarStory{left:16px;bottom:calc(var(--jar-above,166px) + 22px);width:calc(100vw - 32px)}}
+  @media(min-width:601px) and (max-height:480px){#jarStory{left:auto;right:14px;bottom:14px;width:236px}body.jar #partCard.narrow{width:236px}}
+  #jarLabels[hidden]{display:none}
+  #partCard.well p.note{color:rgba(255,255,255,.66)}   /* (pink only when something is the matter) */
+  #jarFail{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:6;box-sizing:border-box;width:min(420px,calc(100vw - 32px));padding:14px 18px;border:1px solid rgba(255,140,140,.5);border-radius:12px;background:rgba(14,14,18,.97);color:#f5f5f5;font:13px system-ui,sans-serif;line-height:1.45}
+  #jarFail h2{margin:0 0 6px;font-size:15px}
+  #jarFail p{margin:0 0 10px}
+  #jarFail .why{opacity:.7}
+  #jarFail button{padding:7px 14px;margin-right:8px;border:1px solid rgba(255,255,255,.3);border-radius:18px;background:transparent;color:inherit;font:inherit;cursor:pointer}
+  #jarFail button:hover{background:rgba(255,255,255,.12)}
+  @media(max-width:760px){#jarPanel{width:min(330px,calc(100vw - 56px))}}
+  @media(max-width:600px){#jarPanel{left:16px;bottom:14px;width:calc(100vw - 32px);font-size:13px}#jarHead{height:30px;font-size:14px}#jarPhoto{width:40px;height:30px}#jarPanel .tile{padding:8px 0 12px 8px}.jar-dot{width:30px;height:30px}.jar-drawer>div,#jarPanel .cond-row{min-height:34px}#jarPanel .jar-auto{height:30px;border-radius:15px}#jarAll{padding:0 14px}#jarShot .jar-auto{height:36px;border-radius:18px}}
+  @media(max-height:480px){#jarShot>div{left:28px;bottom:14px;transform:none;width:min(286px,calc(100vw - 32px))}}
+  @media(max-height:480px){body.jar #menuToggle{display:inline-block}body.jar #sidebar:not(.open) #sideBody{display:none}body.jar:has(#sidebar.open) #jarPanel{visibility:hidden}}   /* (the settings fold away as on an upright phone) */
+  @media(max-width:760px),(max-height:480px){#jarWarn{display:none}}   /* (the card's title, right there, says it) */
+  html[data-theme="light"] #jarPanel{--tile:rgba(20,24,32,.06);--faint:#74777e;background:rgba(255,255,255,.9);color:var(--ink);box-shadow:var(--l-shadow)}
+  html[data-theme="light"] #jarPanel .tile:hover,html[data-theme="light"] #jarPhoto:hover{background:var(--l-hover)}
+  html[data-theme="light"] .jar-tile[data-wet="dry"]{--wet:#b04e14}html[data-theme="light"] .jar-tile[data-wet="low"]{--wet:#8f6c00}html[data-theme="light"] .jar-tile[data-wet="moist"]{--wet:#2f8a3a}html[data-theme="light"] .jar-tile[data-wet="wet"]{--wet:#1c6cb3}html[data-theme="light"] .jar-tile[data-wet="soaked"]{--wet:#6a45bf}
+  html[data-theme="light"] .jar-auto{border-color:rgba(20,24,32,.2)}
+  html[data-theme="light"] .jar-auto:hover{background:rgba(20,24,32,.05)}
+  html[data-theme="light"] .jar-auto[aria-pressed="true"]{border-color:var(--l-green);color:var(--l-green)}
+  html[data-theme="light"] #jarShot>div{background:var(--l-solid);color:var(--ink);box-shadow:var(--l-shadow)}
+  html[data-theme="light"] #jarShot i{background:rgba(20,24,32,.12)}
+  html[data-theme="light"] #jarFail{background:var(--l-solid);color:var(--ink);box-shadow:0 12px 35px rgba(20,24,32,.16)}
+  html[data-theme="light"] #jarFail button{border-color:var(--l-line)}
+  html[data-theme="light"] #jarStory{border-color:var(--l-line);border-left-color:var(--mark);background:var(--l-solid);color:var(--ink);box-shadow:var(--l-shadow)}
+  html[data-theme="light"] #jarStory:is(.start,.fact){--mark:rgba(20,24,32,.35)}
+  html[data-theme="light"] #jarStory.action{--mark:#c9a227}
+  html[data-theme="light"] #jarStory small,html[data-theme="light"] #jarStory p.note{color:var(--ink-dim)}
+  html[data-theme="light"] #jarStory p{color:#3a3d45}
+  html[data-theme="light"] #partCard.well p.note{color:var(--ink-dim)}

@@ -44,7 +44,7 @@ plants there are sheltered); Flower Sim passes it in. Mulch (Flower Sim) keeps
 the soil from drying (MULCH_SHADE) and slows the temperature's changes
 (MULCH_BUFFER).
 
-The page does the same (web/weather.js; build_web.py brings the numbers).
+The page does the same (web/garden/conditions.js; build_web.py brings the numbers).
 """
 import catalog
 

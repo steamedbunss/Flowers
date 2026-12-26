@@ -1,0 +1,167 @@
+  /* What all places share: the menu, the names of the parts, the card about one, the sliders, the frame rate, the theme */
+  html,body{margin:0;height:100%;background:#000;overflow:hidden}
+  #flowerMenu{position:fixed;inset:0;z-index:2;color:#fff;font-family:system-ui,sans-serif;pointer-events:none}
+  /* The loading screen (loading.js): it lies over everything but the menu and a message that something failed. Its flower and the bar beside the word are strips of
+     still pictures, moved on by one every 110 ms. When the place is there it stands still and fades. */
+  #loading{position:fixed;inset:0;z-index:2;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:#0b0c0f;color:#e6e7ea;
+    font:14px/15px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;opacity:0;visibility:hidden;pointer-events:none;transition:opacity .25s ease-out,visibility 0s .25s}
+  #loading .turn{display:inline-block;overflow:hidden;height:15px;white-space:pre;text-align:left;vertical-align:top}
+  #loading div.turn{height:calc(15 * 15px)}
+  #loading .turn>*{display:block;margin:0;font:inherit;animation:turn .44s steps(4) infinite paused}
+  #loading .turn>pre{animation-duration:5.28s;animation-timing-function:steps(48)}
+  #loading p{margin:0}
+  @keyframes turn{to{transform:translateY(-100%)}}
+  body.loading #loading{opacity:1;visibility:visible;pointer-events:auto;transition:none}
+  body.loading #loading .turn>*{animation-play-state:running}
+  body.loading>:not(#loading):not(#flowerMenu):not(.fail),body.loading #flowerMenu>:not(#sidebar),body.loading:has(>.fail:not([hidden])) #loading>*{visibility:hidden}
+  @media(min-height:900px){#loading{font-size:18px;line-height:19px}#loading .turn{height:19px}#loading div.turn{height:calc(15 * 19px)}}
+  @media(max-height:480px){#loading{font-size:9px;line-height:10px}#loading .turn{height:10px}#loading div.turn{height:calc(15 * 10px)}}
+  @media(prefers-reduced-motion:reduce){#loading{transition:none}#loading .turn>*{animation:none}}
+  /* The sidebar (ui/menu.py, ui/side_tree.py): the title, the places, the search and the settings tree down the left */
+  #sidebar{position:absolute;left:28px;top:22px;width:290px;display:flex;flex-direction:column;gap:10px;pointer-events:auto}
+  @media(max-height:480px){#sidebar{top:12px}}
+  #sideTop{display:flex;align-items:center;gap:14px;min-height:22px}
+  #sideTop strong{font-size:12px;letter-spacing:.22em;text-transform:uppercase;text-shadow:0 2px 10px #000}
+  #sideBody{display:flex;flex-direction:column;gap:10px}
+  #menuToggle{padding:8px 12px;border:1px solid rgba(255,255,255,.3);border-radius:18px;background:rgba(0,0,0,.45);color:#fff;font:12px system-ui,sans-serif;cursor:pointer}
+  #menuToggle:hover{background:rgba(255,255,255,.14)}
+  #menuToggle:focus-visible{outline:2px solid #f3b4c3;outline-offset:3px}
+  #menuToggle{display:none}
+  /* The places: Garden, Sim and Jar, the one that is on lit (setPlay) */
+  #placeSwitch{display:grid;grid-template-columns:repeat(3,1fr);gap:3px;padding:3px;border:1px solid rgba(255,255,255,.3);border-radius:18px;background:rgba(0,0,0,.45)}
+  #placeSwitch button{padding:6px 0;border:0;border-radius:14px;background:transparent;color:inherit;font:12px system-ui,sans-serif;opacity:.75;cursor:pointer;transition:background-color .2s}
+  #placeSwitch button:hover{opacity:1;background:rgba(255,255,255,.1)}
+  #placeSwitch button[aria-pressed="true"]{opacity:1;background:rgba(255,255,255,.2);font-weight:600}
+  #placeSwitch button:focus-visible{outline:2px solid #f3b4c3;outline-offset:1px}
+  /* The theme button, right of the title: a moon on the dark page, a sun on the light one (setTheme). */
+  #themeToggle{margin-left:auto;display:grid;place-items:center;width:32px;height:32px;padding:0;border:1px solid rgba(255,255,255,.3);border-radius:50%;background:rgba(0,0,0,.45);color:#fff;cursor:pointer}
+  #themeToggle:hover{border-color:rgba(255,255,255,.6)}
+  #themeToggle svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+  #themeToggle .sun,html[data-theme="light"] #themeToggle .moon{display:none}
+  html[data-theme="light"] #themeToggle .sun{display:block}
+  #sideTreeBox{position:relative;border-radius:12px;background:rgba(0,0,0,.45);font:13px system-ui,sans-serif}
+  #sideTree{box-sizing:border-box;overflow-y:auto;overscroll-behavior:contain;padding:4px 6px;scrollbar-width:none}
+  #sideTree::-webkit-scrollbar{display:none}
+  /* the scroll slider: no track; a faint thin bar only while scrolling, then it fades away */
+  #sideThumb{position:absolute;right:2px;top:0;width:3px;border-radius:2px;background:rgba(255,255,255,.38);opacity:0;transition:opacity .35s ease;pointer-events:none}
+  #sideThumb.on{opacity:1;transition:none}
+  .st-head,.st-item{display:flex;align-items:center;gap:9px;width:100%;box-sizing:border-box;border:0;border-radius:8px;background:transparent;color:#fff;font:inherit;text-align:left;cursor:pointer}
+  .st-head{height:32px;padding:0 8px;font-weight:600}
+  .st-item{height:30px;padding:0 8px;color:rgba(255,255,255,.72)}
+  /* the row under the pointer (or focused) glows: in quickly, out a little slower */
+  .st-head,.st-item{transition:background-color .25s,box-shadow .25s,color .25s}
+  .st-head:hover,.st-item:hover:not(:disabled),.st-head:focus-visible,.st-item:focus-visible{background:rgba(255,255,255,.07);color:#fff;box-shadow:0 0 0 1px rgba(255,255,255,.07),0 0 9px rgba(255,255,255,.13);transition-duration:.1s}
+  .st-head:focus-visible,.st-item:focus-visible{outline:1px solid #f3b4c3;outline-offset:-1px}
+  .st-head svg,.st-item svg{flex:none;width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+  .st-title{flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .st-value,.st-tag{flex:none;max-width:60%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px;font-weight:400;color:rgba(255,255,255,.55);font-variant-numeric:tabular-nums}
+  .st-head .st-chev{width:14px;height:14px;color:rgba(255,255,255,.7);transform:rotate(180deg);transition:transform .2s ease-out}
+  .st-group.open .st-head .st-chev{transform:none}
+  #sideTree.tight .st-head{height:28px}#sideTree.tight .st-item{height:25px}   /* little room: so that the last row isn't cut off */
+  #sideTree.more{mask-image:linear-gradient(#000 calc(100% - 26px),transparent)}
+  .st-value{transition:opacity .2s}
+  .st-group.open .st-value{opacity:0}
+  /* opening and closing: the items' height grows from 0 (ease-out, 0.2 s; closing 0.15 s) as they fade and slide in */
+  .st-items{display:grid;grid-template-rows:0fr;opacity:0;visibility:hidden;transition:grid-template-rows .15s ease-in,opacity .15s ease-in,visibility 0s .15s}
+  .st-group.open .st-items{grid-template-rows:1fr;opacity:1;visibility:visible;transition:grid-template-rows .2s cubic-bezier(.33,1,.68,1),opacity .2s ease-out,visibility 0s}
+  .st-inner{min-height:0;overflow:hidden}
+  .st-list{position:relative;margin:0 4px 0 16px;padding:0 0 4px 12px;transform:translateY(-6px);transition:transform .15s ease-in}
+  .st-group.open .st-list{transform:none;transition:transform .2s cubic-bezier(.33,1,.68,1)}
+  .st-list::before{content:"";position:absolute;left:0;top:0;bottom:19px;border-left:1px solid rgba(255,255,255,.16)}
+  @media(prefers-reduced-motion:reduce){.st-items,.st-list,.st-value,.st-chev{transition:none!important}}
+  .st-item{position:relative}
+  .st-item::before{content:"";position:absolute;left:-12px;top:50%;width:9px;border-top:1px solid rgba(255,255,255,.16)}
+  .st-item.chosen{background:rgba(255,255,255,.13);color:#fff}
+  .st-item.chosen:hover{background:rgba(255,255,255,.19)}
+  .st-item.chosen::before{border-top-color:rgba(255,255,255,.75)}
+  .st-item[data-kind="toggle"] .st-tag{color:rgba(255,255,255,.45)}
+  .st-item.on .st-tag{color:#9fdc9a}
+  .st-item:disabled{opacity:.4;cursor:default;background:transparent;box-shadow:none}
+  .st-sub{display:block;padding:6px 8px 2px;font-size:11px;color:rgba(255,255,255,.5)}
+  .st-group[hidden]{display:none}
+  @media(max-width:760px){#sidebar{left:16px;top:16px;width:min(290px,calc(100vw - 32px))}#menuToggle{display:inline-block}#sidebar:not(.open) #sideBody{display:none}#sideTreeBox{background:rgba(8,9,12,.88)}}
+  #fps{position:fixed;top:4px;right:28px;z-index:4;padding:0 7px;border-radius:8px;background:rgba(12,13,17,.62);color:#f5f5f5;font:11px/16px system-ui,sans-serif;font-variant-numeric:tabular-nums;pointer-events:none}
+  #fps[hidden]{display:none}
+  @media(max-width:760px){#fps{top:0;right:auto;left:50%;transform:translateX(-50%);line-height:15px;border-radius:0 0 8px 8px}}   /* (over the Menu button's row) */
+  .st-item[hidden],.st-sub[hidden]{display:none}
+  @keyframes story-in{from{opacity:0}}
+  .cond-row{display:flex;align-items:center;gap:8px;height:22px}
+  .cond-row span{width:80px;flex:none;opacity:.8}
+  .cond-row output{width:44px;flex:none;opacity:.7;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .cond-row input{flex:1;min-width:0;margin:0;height:14px;-webkit-appearance:none;appearance:none;background:transparent;cursor:pointer}
+  .cond-row input::-webkit-slider-runnable-track{height:5px;border-radius:3px;background:var(--track)}
+  .cond-row input::-moz-range-track{height:5px;border-radius:3px;background:var(--track)}
+  .cond-row input::-webkit-slider-thumb{-webkit-appearance:none;width:12px;height:12px;margin-top:-3.5px;border-radius:50%;background:#f5f5f5;box-shadow:0 0 0 1.5px rgba(0,0,0,.55)}
+  .cond-row input::-moz-range-thumb{width:12px;height:12px;border:0;border-radius:50%;background:#f5f5f5;box-shadow:0 0 0 1.5px rgba(0,0,0,.55)}
+  .cond-row input:focus-visible{outline:1px solid #f3b4c3;outline-offset:2px}
+  /* Part labels (render/labels.py; drawn over the flowers, under the menu) */
+  .part-layer{position:fixed;inset:0;z-index:1;pointer-events:none;font-family:system-ui,sans-serif}
+  .part-arrows{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+  .part-arrows path{fill:none;stroke:#fff;stroke-width:1.2;stroke-linecap:round;stroke-linejoin:round}
+  .part-arrows path.glow{stroke:rgb(255,250,240);stroke-width:3.5;opacity:.14}
+  /* a soft white halo; stronger on the label under the pointer or whose card is open (render/label_view.py) */
+  .part-label{position:absolute;left:0;top:0;box-sizing:border-box;padding:5px 11px;border:1px solid rgba(255,255,255,.32);border-radius:0;background:rgba(0,0,0,.6);color:#fff;font:13px/1.25 system-ui,sans-serif;text-shadow:0 0 3px rgba(0,0,0,.95),0 0 6px rgba(0,0,0,.7);white-space:nowrap;cursor:pointer;pointer-events:auto;visibility:hidden;will-change:transform,opacity;box-shadow:0 0 0 1px rgba(255,250,240,.10),0 0 8px 1px rgba(255,250,240,.22),0 0 16px 3px rgba(255,250,240,.08);transition:box-shadow .15s,background-color .15s,border-color .15s}
+  .part-label:hover,.part-label.hot{background:rgba(41,41,46,.78);border-color:rgba(255,255,255,.75);box-shadow:0 0 0 1px rgba(255,250,240,.18),0 0 10px 2px rgba(255,250,240,.40),0 0 22px 5px rgba(255,250,240,.14)}
+  .part-label:focus-visible{outline:2px solid #f3b4c3;outline-offset:3px}
+  #partCard{position:fixed;left:0;top:0;z-index:3;font-family:system-ui,sans-serif;box-sizing:border-box;width:300px;padding:14px;border:1px solid rgba(255,255,255,.22);border-radius:0;background:rgba(12,13,17,.95);color:#fff;pointer-events:auto;box-shadow:0 12px 35px rgba(0,0,0,.55)}
+  #partCard[hidden]{display:none}
+  #partCard h2{margin:0 26px 8px 0;font-size:16px;font-weight:600}
+  #partCard p{margin:0;font-size:13px;line-height:1.45;color:rgba(255,255,255,.86)}
+  #partCard p.note{margin-top:10px;font-size:12px;font-style:italic;color:#f3b4c3}
+  #partCard p.note:empty{display:none}
+  #partCardClose{position:absolute;top:8px;right:8px;width:28px;height:28px;padding:0;border:0;border-radius:0;background:transparent;color:rgba(255,255,255,.8);font:20px/1 system-ui,sans-serif;cursor:pointer}
+  #partCardClose:hover{background:rgba(255,255,255,.12)}
+  #partCardClose:focus-visible{outline:2px solid #f3b4c3}
+  /* Narrow windows (tapParts): the card is a bubble across the top (or bottom), with arrows through the parts. */
+  #partCardNav{display:none}
+  #partCard.narrow{width:min(480px,calc(100vw - 32px))}
+  #partCard.narrow #partCardNav{display:flex;align-items:center;justify-content:space-between;margin-top:12px}
+  #partCardNav button{width:44px;height:32px;padding:0;border:1px solid rgba(255,255,255,.3);border-radius:16px;background:rgba(255,255,255,.06);color:#fff;font:20px/1 system-ui,sans-serif;cursor:pointer}
+  #partCardNav button:hover{background:rgba(255,255,255,.14)}
+  #partCardNav button:focus-visible{outline:2px solid #f3b4c3;outline-offset:2px}
+  #partCardCount{font-size:12px;color:rgba(255,255,255,.7)}
+  /* The light theme (the sun/moon button by the title; setTheme): dark ink on pale panels over a pale backdrop. The dark theme is
+     the rules above; these only recolor. Colors set from code use the variables (the slider tracks, the sim). */
+  :root{--ink:#f5f5f5;--ink-dim:rgba(255,255,255,.62);--track-rest:rgba(245,245,245,.22);--track-good:rgba(120,205,130,.75);
+    --s-good:#9fd89f;--s-cool:#a9d8e8;--s-pink:#f3b4c3;--s-dorm:#b7c3d6;--s-warm:#f0b37a;--s-dead:#c98a8a;--s-mid:#f0d27a;--s-low:#f0907a;--s-grow:#e8d9a8}
+  html[data-theme="light"]{--s-good:#2f8a3a;--s-cool:#2f7f9a;--s-pink:#b4456a;--s-dorm:#5c6b84;--s-warm:#b8661c;--s-dead:#9a4a4a;--s-mid:#a5820f;--s-low:#c2492f;--s-grow:#b8953f}
+  html[data-theme="light"]{--ink:#1d1f24;--ink-dim:#5b5f68;--track-rest:rgba(20,24,32,.16);--track-good:rgba(52,150,70,.7);
+    --l-panel:rgba(255,255,255,.84);--l-solid:rgba(255,255,255,.97);--l-line:rgba(20,24,32,.12);--l-shadow:0 2px 14px rgba(20,24,32,.08);
+    --l-accent:#b4456a;--l-green:#2f8a3a;--l-hover:rgba(20,24,32,.05);--l-chosen:rgba(20,24,32,.08);color-scheme:light}
+  html[data-theme="light"],html[data-theme="light"] body{background:#f4f4f2}
+  html[data-theme="light"] #loading{background:#f4f4f2;color:var(--ink)}
+  html[data-theme="light"] #flowerMenu{color:var(--ink)}
+  html[data-theme="light"] #sideTop strong{text-shadow:0 1px 8px rgba(255,255,255,.9)}
+  html[data-theme="light"] #placeSwitch,html[data-theme="light"] #menuToggle,html[data-theme="light"] #themeToggle{border-color:var(--l-line);background:var(--l-panel);color:var(--ink);box-shadow:var(--l-shadow)}
+  html[data-theme="light"] #placeSwitch button:hover{background:rgba(20,24,32,.05)}
+  html[data-theme="light"] #placeSwitch button[aria-pressed="true"]{background:rgba(20,24,32,.1)}
+  html[data-theme="light"] #menuToggle:hover{background:#fff}
+  html[data-theme="light"] #sideTreeBox{background:var(--l-panel);box-shadow:var(--l-shadow)}
+  html[data-theme="light"] #sideThumb{background:rgba(20,24,32,.3)}
+  html[data-theme="light"] .st-head{color:var(--ink)}
+  html[data-theme="light"] .st-item{color:#40444c}
+  html[data-theme="light"] .st-head:hover,html[data-theme="light"] .st-item:hover:not(:disabled),html[data-theme="light"] .st-head:focus-visible,html[data-theme="light"] .st-item:focus-visible{background:var(--l-hover);color:var(--ink);box-shadow:0 0 0 1px var(--l-line)}
+  html[data-theme="light"] .st-value,html[data-theme="light"] .st-tag,html[data-theme="light"] .st-item[data-kind="toggle"] .st-tag{color:#6b6f78}
+  html[data-theme="light"] .st-head .st-chev{color:#6b6f78}
+  html[data-theme="light"] .st-list::before,html[data-theme="light"] .st-item::before{border-color:var(--l-line)}
+  html[data-theme="light"] .st-item.chosen{background:var(--l-chosen);color:var(--ink)}
+  html[data-theme="light"] .st-item.chosen:hover{background:rgba(20,24,32,.12)}
+  html[data-theme="light"] .st-item.chosen::before{border-top-color:rgba(20,24,32,.55)}
+  html[data-theme="light"] .st-item.on .st-tag{color:var(--l-green)}
+  html[data-theme="light"] .st-sub{color:#6b6f78}
+  @media(max-width:760px){html[data-theme="light"] #sideTreeBox{background:var(--l-solid)}}
+  html[data-theme="light"] .cond-row input::-webkit-slider-thumb{background:#fff;box-shadow:0 0 0 1.5px rgba(20,24,32,.45),0 1px 3px rgba(20,24,32,.2)}
+  html[data-theme="light"] .cond-row input::-moz-range-thumb{background:#fff;box-shadow:0 0 0 1.5px rgba(20,24,32,.45),0 1px 3px rgba(20,24,32,.2)}
+  html[data-theme="light"] .part-arrows path{stroke:#3a3e46}
+  html[data-theme="light"] .part-arrows path.glow{stroke:#fff;opacity:.5}
+  html[data-theme="light"] .part-label{border-color:rgba(20,24,32,.22);background:rgba(255,255,255,.9);color:var(--ink);text-shadow:none;box-shadow:0 1px 4px rgba(20,24,32,.1)}
+  html[data-theme="light"] .part-label:hover,html[data-theme="light"] .part-label.hot{background:#fff;border-color:rgba(20,24,32,.55);box-shadow:0 0 0 1px rgba(20,24,32,.1),0 2px 10px rgba(20,24,32,.18)}
+  html[data-theme="light"] #partCard{border-color:var(--l-line);background:var(--l-solid);color:var(--ink);box-shadow:0 12px 35px rgba(20,24,32,.16)}
+  html[data-theme="light"] #partCard p{color:#3a3d45}
+  html[data-theme="light"] #partCard p.note{color:var(--l-accent)}
+  html[data-theme="light"] #partCardClose{color:#5b5f68}
+  html[data-theme="light"] #partCardClose:hover{background:var(--l-hover)}
+  html[data-theme="light"] #partCardNav button{border-color:var(--l-line);background:var(--l-panel);color:var(--ink)}
+  html[data-theme="light"] #partCardNav button:hover{background:var(--l-hover)}
+  html[data-theme="light"] #partCardCount{color:#5b5f68}
+  html[data-theme="light"] :focus-visible{outline-color:var(--l-accent)!important}

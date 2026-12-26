@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Flower Garden <!--@VERSION@--></title>
+<style>
+/*@FILE:shared/page.css@*/
+/*@FILE:garden/garden.css@*/
+/*@FILE:jar/jar.css@*/
+</style>
+<script>
+// The theme before anything is drawn (the sun/moon button by the title sets it; see setTheme): light or dark.
+(() => { let pref = 'dark'; try { pref = localStorage.getItem('flowerGarden.theme') || 'dark'; } catch (e) {}
+  document.documentElement.dataset.theme = pref === 'light' ? 'light' : 'dark'; })();
+</script>
+</head>
+<body class="garden">
+<script>
+// A page that opens in another place than the Garden (a reload there, or a link to it) shows the loading screen from its first moment (shared/loading.js).
+if (/^#(sim|jar)$/i.test(location.hash)) document.body.classList.add('loading');
+</script>
+<!--@FILE:garden/garden.html#view@-->
+<!--@FILE:jar/jar.html#view@-->
+<!--@FILE:garden/garden.html#labels@-->
+<!-- (not in #partLabels: that sits under the menu, and the card must never be hidden by it; cardPlace keeps it clear) -->
+<div id="partCard" role="dialog" aria-labelledby="partCardTitle" hidden>
+  <button id="partCardClose" type="button" aria-label="Close">&times;</button>
+  <h2 id="partCardTitle"></h2><p id="partCardText"></p><p id="partCardNote" class="note"></p>
+  <div id="partCardNav"><button id="partCardPrev" type="button" aria-label="Previous part">&lsaquo;</button><span id="partCardCount"></span><button id="partCardNext" type="button" aria-label="Next part">&rsaquo;</button></div>
+</div>
+<!--@FILE:garden/garden.html#hint@-->
+<div id="loading" role="status"><div class="turn" aria-hidden="true"><pre id="loadingFlower"></pre></div><p><span class="turn" aria-hidden="true"><span>|
+/
+-
+\</span></span> loading</p></div>
+<main id="flowerMenu" aria-label="Procedural flower gallery">
+  <nav id="sidebar" aria-label="Settings">
+    <div id="sideTop"><button id="menuToggle" type="button" aria-expanded="false" aria-controls="sideBody" title="Show the settings">Menu</button><strong>Flower Garden</strong><button id="themeToggle" type="button"><svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></svg><svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 14.8A8 8 0 0 1 9.2 4.5 8 8 0 1 0 19.5 14.8z"/></svg></button></div>
+    <div id="sideBody">
+      <div id="placeSwitch" role="group" aria-label="Place">
+        <button type="button" data-place="garden" aria-pressed="true" title="Flower Garden: choose a flower and watch it live (S)">Garden</button>
+        <button type="button" data-place="sim" aria-pressed="false" title="Flower Sim: keep a plant alive and growing with a few actions (S)">Sim</button>
+        <button type="button" data-place="jar" aria-pressed="false" title="Jar Garden: six small plants in a closed jar (J)">Jar</button>
+      </div>
+<!--@FILE:garden/garden.html#chooser@-->
+      <div id="sideTreeBox"><div id="sideTree"></div><div id="sideThumb" aria-hidden="true"></div></div>
+    </div>
+  </nav>
+<!--@FILE:garden/garden.html#info@-->
+</main>
+<!--@FILE:garden/garden.html#life@-->
+<div id="fps" aria-hidden="true" hidden></div>
+<!--@FILE:garden/garden.html#conditions@-->
+<!--@FILE:jar/jar.html#panel@-->
+<!--@FILE:garden/garden.html#sim@-->
+<!--@FILE:garden/garden.html#fail@-->
+<!--@FILE:garden/garden.html#worker@-->
+<script>
+// What all places use, and the two lists of what can be asked of each side (shared/places.js)
+/*@FILE:shared/core.js@*/
+/*@FILE:shared/random.js@*/
+/*@FILE:shared/save.js@*/
+/*@FILE:shared/places.js@*/
+/*@FILE:shared/loading.js@*/
+/*@FILE:garden/place.js@*/
+/*@FILE:jar/place.js@*/
+/*@FILE:shared/clock.js@*/
+/*@FILE:shared/time.js@*/
+/*@FILE:shared/weather.js@*/
+/*@FILE:shared/keys.js@*/
+/*@FILE:shared/sidebar.js@*/
+/*@FILE:shared/view.js@*/
+/*@FILE:shared/cards.js@*/
+// The Garden and Flower Sim
+/*@FILE:garden/sim.js@*/
+/*@FILE:garden/story.js@*/
+/*@FILE:garden/lifecycle.js@*/
+/*@FILE:garden/data.js@*/
+/*@FILE:garden/info_card.js@*/
+/*@FILE:garden/shaders.js@*/
+/*@FILE:garden/lighting.js@*/
+/*@FILE:garden/weather.js@*/
+/*@FILE:garden/conditions.js@*/
+/*@FILE:garden/camera.js@*/
+/*@FILE:garden/chooser.js@*/
+/*@FILE:garden/bouquet.js@*/
+/*@FILE:garden/settings.js@*/
+/*@FILE:garden/life.js@*/
+/*@FILE:garden/labels.js@*/
+/*@FILE:garden/story_card.js@*/
+/*@FILE:garden/sim_panel.js@*/
+/*@FILE:garden/dock_size.js@*/
+/*@FILE:garden/frame.js@*/
+// The Jar
+/*@FILE:jar/climate.js@*/
+/*@FILE:jar/care.js@*/
+/*@FILE:jar/guests.js@*/
+/*@FILE:jar/spin.js@*/
+/*@FILE:jar/time.js@*/
+/*@FILE:jar/bowl_words.js@*/
+/*@FILE:jar/tank_words.js@*/
+/*@FILE:jar/words.js@*/
+/*@FILE:jar/vessels.js@*/
+/*@FILE:jar/grow.js@*/
+/*@FILE:jar/fern.js@*/
+/*@FILE:jar/nerve.js@*/
+/*@FILE:jar/wild.js@*/
+/*@FILE:jar/wild_dry.js@*/
+/*@FILE:jar/fig.js@*/
+/*@FILE:jar/tears.js@*/
+/*@FILE:jar/mosses.js@*/
+/*@FILE:jar/jade.js@*/
+/*@FILE:jar/rosettes.js@*/
+/*@FILE:jar/pearls.js@*/
+/*@FILE:jar/cactus.js@*/
+/*@FILE:jar/tumble.js@*/
+/*@FILE:jar/plants.js@*/
+/*@FILE:jar/room.js@*/
+/*@FILE:jar/walls.js@*/
+/*@FILE:jar/lamp.js@*/
+/*@FILE:jar/aircon.js@*/
+/*@FILE:jar/glass.js@*/
+/*@FILE:jar/panes.js@*/
+/*@FILE:jar/cases.js@*/
+/*@FILE:jar/gnats.js@*/
+/*@FILE:jar/light.js@*/
+/*@FILE:jar/surface.js@*/
+/*@FILE:jar/ground.js@*/
+/*@FILE:jar/shapes.js@*/
+/*@FILE:jar/fat.js@*/
+/*@FILE:jar/leaves.js@*/
+/*@FILE:jar/fog.js@*/
+/*@FILE:jar/picture.js@*/
+/*@FILE:jar/main.js@*/
+/*@FILE:jar/photo_scene.js@*/
+/*@FILE:jar/panel.js@*/
+/*@FILE:jar/card.js@*/
+/*@FILE:jar/labels.js@*/
+/*@FILE:jar/photo.js@*/
+// All is there: it starts
+/*@FILE:shared/loop.js@*/
+/*@FILE:shared/start.js@*/
+</script>
+</body>
+</html>

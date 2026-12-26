@@ -6,3 +6,6 @@ __pycache__/
 *.log
 # my own release checklist, kept on this computer only
 RELEASING.md
+# macOS's folder files, and this computer's Claude settings
+.DS_Store
+.claude/

@@ -4,7 +4,7 @@
    by day, the time's names come in order; a forecast never repeats a kind
    twice running, Sunny only starts by day, every slot is as long as it should be.
 2. The same everywhere: a seed always gives the same days, and the page's copy
-   (web/clock.js, in node, if installed) gives the same forecast, looks,
+   (web/shared/clock.js, in node, if installed) gives the same forecast, looks,
    names and readouts.
 3. It moves the plant: three in-game days of the Garden's conditions under the
    clock (each flower in its best soil) bring stress and take it away again,
@@ -83,7 +83,7 @@ for seed in SEEDS[:2]:
     c.hours = again.hours
     expect(again.weather == c.weather and again.text() == c.text(), f"seed {seed}: the same days every time ({again.text()})")
 
-print("the page gives the same (web/clock.js in node):")
+print("the page gives the same (web/shared/clock.js in node):")
 node = shutil.which("node")
 if not node:
     print("  (node not found: the page's clock not compared)")
@@ -91,10 +91,9 @@ else:
     here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     probe = [h * 0.37 for h in range(0, 24 * 3 * 3)]
     js = r"""
-const [simPath, clockPath, data, simData, looks, seeds, probe] = process.argv.slice(1);
-const { makeSimModel } = require(simPath), { makeClockModel } = require(clockPath);
-const SIM = makeSimModel(JSON.parse(simData));
-const K = makeClockModel(JSON.parse(data), SIM.Rng, JSON.parse(looks));
+const [randomPath, clockPath, data, looks, seeds, probe] = process.argv.slice(1);
+const { Rng } = require(randomPath), { makeClockModel } = require(clockPath);
+const K = makeClockModel(JSON.parse(data), Rng, JSON.parse(looks));
 const out = { looks: [], names: [], clocks: {} };
 for (const h of JSON.parse(probe)) { out.looks.push(K.lookAt(h)); out.names.push(K.nameAt(h)); }
 for (const seed of JSON.parse(seeds)) {
@@ -104,12 +103,11 @@ for (const seed of JSON.parse(seeds)) {
 }
 console.log(JSON.stringify(out));
 """
-    from geometry import sim as S
-    run = subprocess.run([node, "-e", js, os.path.join(here, "web", "sim.js"), os.path.join(here, "web", "clock.js"),
-                          json.dumps(K.clock_data()), json.dumps(S.sim_data()), json.dumps(LOOKS),
+    run = subprocess.run([node, "-e", js, os.path.join(here, "..", "web", "shared", "random.js"), os.path.join(here, "..", "web", "shared", "clock.js"),
+                          json.dumps(K.clock_data()), json.dumps(LOOKS),
                           json.dumps(list(SEEDS)), json.dumps(probe)], capture_output=True, text=True, encoding="utf-8")
     if run.returncode != 0:
-        expect(False, "node ran web/clock.js: " + run.stderr.strip()[-300:])
+        expect(False, "node ran web/shared/clock.js: " + run.stderr.strip()[-300:])
     else:
         page = json.loads(run.stdout)
         worst = max(max(abs(a - b) for a, b in zip(flat(K.look_at(h)), flat(lk))) for h, lk in zip(probe, page["looks"]))

@@ -4,7 +4,7 @@
 2. Rules, over whole runs (Autoplay, a player clicking at random, nobody) at 1x, 2x and 4x: a message stays
    long enough to read; every trouble that lasts is told of soon; no "rotting" before roots are lost; your own
    action is answered at once; at 4x no facts turn over; a run ends with its summary.
-3. The page (web/story.js on web/sim.js, in node, if installed) shows the same messages at the same moments.
+3. The page (web/garden/story.js on web/garden/sim.js, in node, if installed) shows the same messages at the same moments.
 """
 import json
 import os
@@ -122,7 +122,7 @@ expect(not turned, "at 4x the facts don't turn over")
 expect(ends == runs, f"all {runs} runs end with their summary (Sandbox has no end)")
 expect(all(kinds.get(k) for k in ("start", "stage", "trouble", "better", "action", "fact", "end")), f"every kind is seen: {kinds}")
 
-print("the page tells the same (web/story.js in node):")
+print("the page tells the same (web/garden/story.js in node):")
 node = shutil.which("node")
 if not node:
     print("  (node not found: the page's copy not compared)")
@@ -131,13 +131,13 @@ else:
     with open(data, "w", encoding="utf-8") as f:
         json.dump({"sim": S.sim_data(), "story": T.story_data(), "seeds": SEEDS, "dt": DT}, f)
     js = r"""
-const { makeSimModel } = require(process.argv[1]), { makeStoryModel } = require(process.argv[2]);
+const { makeSimModel } = require(process.argv[1]), { makeStoryModel } = require(process.argv[2]), { Rng } = require(process.argv[4]);
 const all = JSON.parse(require('fs').readFileSync(process.argv[3], 'utf8'));
-const M = makeSimModel(all.sim), { Story } = makeStoryModel(all.story, all.sim, M.severity), out = {};
+const M = makeSimModel(all.sim, Rng), { Story } = makeStoryModel(all.story, all.sim, M.severity), out = {};
 for (const mode of M.D.MODE_ORDER) for (let seed = 1; seed <= all.seeds; seed++) {
   const scenario = M.makeScenario(mode, seed);
   for (const player of ['auto', 'clicks', 'idle']) for (const speed of M.D.SPEEDS) {
-    const sim = new M.Sim(scenario), told = [], rng = new M.Rng(scenario.seed + 7);
+    const sim = new M.Sim(scenario), told = [], rng = new Rng(scenario.seed + 7);
     sim.auto = player === 'auto';
     const story = new Story(sim);
     let was = null;
@@ -154,10 +154,10 @@ for (const mode of M.D.MODE_ORDER) for (let seed = 1; seed <= all.seeds; seed++)
 }
 process.stdout.write(JSON.stringify(out));
 """
-    run = subprocess.run([node, "-e", js, os.path.join(HERE, "web", "sim.js"), os.path.join(HERE, "web", "story.js"), data],
+    run = subprocess.run([node, "-e", js, os.path.join(HERE, "..", "web", "garden", "sim.js"), os.path.join(HERE, "..", "web", "garden", "story.js"), data, os.path.join(HERE, "..", "web", "shared", "random.js")],
                          capture_output=True, text=True, encoding="utf-8")
     if run.returncode:
-        expect(False, "node ran web/story.js: " + run.stderr.strip()[-300:])
+        expect(False, "node ran web/garden/story.js: " + run.stderr.strip()[-300:])
     else:
         page = json.loads(run.stdout)
         wrong = [k for k in py if py[k] != page.get(k)]

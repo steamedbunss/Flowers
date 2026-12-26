@@ -1,0 +1,47 @@
+# Facts for the Jar Garden
+
+Where the facts behind the Jar Garden come from: what its plants and containers are like, and how fast things happen. The words on the page are in `web/jar/words.js`, `bowl_words.js` and `tank_words.js`. What no source was found for is an estimate, and listed as one.
+
+## The six plants that like it damp
+
+Lemon button fern ([care](https://guide-to-houseplants.com/lemon-button-fern-care.html), [scent](https://www.gardenia.net/plant/nephrolepis-cordifolia-duffii-lemon-button-fern)), nerve plant ([NC State](https://plants.ces.ncsu.edu/plants/fittonia-albivenis/common-name/nerve-plant/), [Gardener's Path](https://gardenerspath.com/plants/houseplants/grow-fittonia/)), spike moss ([NC State](https://plants.ces.ncsu.edu/plants/selaginella-kraussiana), [NParks](https://www.nparks.gov.sg/florafaunaweb/flora/3/7/3752)), baby's tears ([NC State](https://plants.ces.ncsu.edu/plants/soleirolia-soleirolii)), creeping fig ([Clemson](https://hgic.clemson.edu/factsheet/climbing-fig/)), cushion moss ([Missouri](https://mdc.mo.gov/discover-nature/field-guide/pincushion-mosses-leucobryum-mosses)), and closed jars ([Penn State](https://extension.psu.edu/creating-a-closed-terrarium), [Mississippi State](https://extension.msstate.edu/publications/how-design-closed-system-terrarium), [Purdue](https://www.purdue.edu/hla/sites/yardandgarden/terrariums/)). 
+
+**The leaves' sizes and shapes:** small nerve plants ([Steve's Leaves](https://stevesleaves.com/collections/trailing-plants/products/fittonia-albivenis-argyroneura-group-nana)), spike moss ([VicFlora](https://vicflora.rbg.vic.gov.au/flora/taxon/3320d28b-3c3c-4ffe-8857-de14bb8b9dee)), baby's tears ([VicFlora](https://vicflora.rbg.vic.gov.au/flora/taxon/d33fe1b7-a9ca-402f-b28e-1ee830a98f81)), creeping fig ([KPU](https://plantdatabase.kpu.ca/Plant/fipu), [NC State](https://plants.ces.ncsu.edu/plants/ficus-pumila/)) and cushion moss (Missouri, above).
+
+**How fast things happen:** the plants' growth ([lemon button fern](https://www.rhs.org.uk/plants/236665/nephrolepis-cordifolia-duffii/details), [nerve plant](https://www.rhs.org.uk/plants/249059/fittonia-albivenis-verschaffeltii-group-forest-flame-pbr/details), [baby's tears](https://www.rhs.org.uk/plants/17471/soleirolia-soleirolii-mind-your-own-business-baby-s-tears/details) and [spike moss](https://www.rhs.org.uk/plants/17035/selaginella-kraussiana/details) from the RHS, creeping fig from Clemson, above), CO₂ in closed dishes of seedlings ([a study](https://pmc.ncbi.nlm.nih.gov/articles/PMC6415875/)) and what peat breathes out ([a study](https://link.springer.com/article/10.1007/s11104-024-06685-9)), mold and its spores ([EPA](https://www.epa.gov/mold/ten-things-you-should-know-about-mold)), fungus gnats ([Wisconsin](https://hort.extension.wisc.edu/articles/fungus-gnats-on-houseplants)), and the first weeks of a terrarium ([Missouri](https://extension.missouri.edu/news/terrariums-nature-in-a-bottle)). 
+
+**What turning does:** how hard the plants are pulled is worked out from the jar's size and speed; plants that are rubbed or shaken often grow shorter ([a study](https://link.springer.com/doi/10.1007/BF00387472), [a review](https://pmc.ncbi.nlm.nih.gov/articles/PMC5441907)), and torn root hairs make them wilt until they have grown back ([NParks](https://gardeningsg.nparks.gov.sg/gardening-resource-library/transplanting-shock/)).
+
+## A jar that was turned too fast
+
+- Which pieces take root again: nerve plant at its nodes ([NParks](https://nparks.gov.sg/florafaunaweb/flora/2/0/2016), [RHS](https://www.rhs.org.uk/plants/details?plantid=2942)), spike moss from small fragments ([Northland Regional Council](https://www.nrc.govt.nz/environment/weed-and-pest-control/pest-control-hub/plant/african-club-moss)), baby's tears from tiny pieces ([RHS](https://www.rhs.org.uk/weeds/mind-your-own-business)), cushion moss from fragments ([Wikipedia](https://en.wikipedia.org/wiki/Leucobryum_glaucum)), lemon button fern by runners and division ([University of Hawaii](https://www.ctahr.hawaii.edu/oc/freepubs/pdf/OF-43.pdf)), creeping fig by its aerial roots ([Clemson](https://hgic.clemson.edu/factsheet/climbing-fig/))
+- A fallen stem turns up at its tip, and its older part stays bent ([a study](https://pmc.ncbi.nlm.nih.gov/articles/PMC157793))
+- Shaken from side to side, heaps of soil spread, but don't get perfectly level ([one study](https://arxiv.org/pdf/0705.3552), [another](https://hal-univ-rennes1.archives-ouvertes.fr/hal-01833207), [a third](https://arxiv.org/pdf/1708.03752))
+
+## The six plants that like it dry
+
+- Growing succulents indoors, and what goes wrong with them: Iowa State ([growing](https://yardandgarden.extension.iastate.edu/how-to/growing-succulents-indoors), [problems](https://yardandgarden.extension.iastate.edu/how-to/common-problems-and-issues-succulents)); shallow open bowls ([Oklahoma State](https://extension.okstate.edu/fact-sheets/dish-gardens.html))
+- Jade plant ([Wisconsin](https://hort.extension.wisc.edu/articles/jade-plant-crassula-ovata/), [RHS](https://www.rhs.org.uk/plants/4739/crassula-ovata/details)), string of pearls ([Wisconsin](https://hort.extension.wisc.edu/articles/string-of-pearls-senecio-rowleyanus/), [RHS](https://www.rhs.org.uk/plants/353584/curio-rowleyanus/details)), echeveria ([RHS](https://www.rhs.org.uk/plants/6226/i-echeveria-elegans-i/details)), zebra plant ([RHS](https://www.rhs.org.uk/plants/504241/haworthiopsis-attenuata/details)), stonecrop ([RHS](https://www.rhs.org.uk/plants/16936/sedum-dasyphyllum/details)), pincushion cactus ([RHS](https://www.rhs.org.uk/plants/10821/mammillaria-hahniana/details), [NC State](https://plants.ces.ncsu.edu/plants/mammillaria))
+- A cactus's crossing spirals ([a study](https://doaj.org/article/1ae5a924933d450cb3c8992784fe7cc1)), and how succulents take in CO₂ at night ([a review](https://pmc.ncbi.nlm.nih.gov/articles/PMC5462028), [Wikipedia](https://en.wikipedia.org/wiki/Crassulacean_acid_metabolism))
+
+## The containers
+
+- **Aquarium:** the size of a 10-gallon tank ([PetSmart](https://www.petsmart.ca/fish/tanks-aquariums-and-nets/aquariums/aqueon-standard-glass-rectangle-aquarium-5345488.html)). An old fish tank makes a fine terrarium ([Iowa State](https://yardandgarden.extension.iastate.edu/how-to/how-create-and-care-terrarium)), best with a glass lid ([RHS](https://www.rhs.org.uk/advice/profile?pid=1066))
+- **Tank that opens at the front:** its size ([Aquarium Depot](https://aquariumdepot.ca/collections/reptile-essentials/products/exo-terra-mini-tall-terrarium-30-x-30-x-45cm-12in-x-12in-x-18in)); its vents keep the front glass clear ([Exo Terra](https://exo-terra.com/?p=309391), [JBL](https://jbl.de/en/blog/detail/273/the-right-ventilation-for-your-terrarium?country=ph))
+- **Wardian case:** its hinged roof ([H Potter](https://hpotter.com/products/buy-terrariums-h-potter-terrarium-fairy-garden-display-glass)) and its history ([Wikipedia](https://en.wikipedia.org/wiki/Wardian_case), [Nathaniel Bagshaw Ward](https://en.wikipedia.org/wiki/Nathaniel_Bagshaw_Ward), [Courtauld](https://courtauld.ac.uk/research/research-resources/publications/immeditations-postgraduate-journal/immediations-online/2017-2/molly-k-eckel-a-little-world-within-a-world-the-wardian-case-of-tropical-ferns-in-the-victorian-home/))
+- **Greenhouse:** its size ([IKEA](https://www.ikea.com/gb/en/p/akerbaer-greenhouse-in-outdoor-white-30537170)) and why it has a vent in the roof ([RHS](https://www.rhs.org.uk/garden-features/ventilation-and-shading-greenhouses))
+- **Geometric:** a dodecahedron with one side open ([Quick Candles](https://quickcandles.com/products/display-dodecahedron-4-4-copper)), larger here than those found for sale. Open terrariums suit succulents ([University of Florida](https://ask.ifas.ufl.edu/publication/MG356)); Oklahoma State advises a shallow dish instead ([terrariums](https://extension.okstate.edu/fact-sheets/terrariums.html))
+
+## The lamp, and jars nobody trims
+
+- Light for indoor plants ([University of Minnesota](https://extension.umn.edu/planting-and-growing-guides/lighting-indoor-plants), [University of Maryland](https://extension.umd.edu/resource/lighting-indoor-plants))
+- A bottle sealed in 1960 and never pruned filled up to the limits of its glass ([Snopes](https://www.snopes.com/fact-check/self-sustaining-bottle-garden-1960/)). How far baby's tears spreads ([RHS](https://www.rhs.org.uk/weeds/mind-your-own-business)) and creeping fig climbs ([NC State](https://plants.ces.ncsu.edu/plants/ficus-pumila/)); why terrariums are pruned ([Iowa State](https://yardandgarden.extension.iastate.edu/how-to/how-create-and-care-terrarium), [Penn State](https://extension.psu.edu/creating-a-closed-terrarium))
+
+## Estimates
+
+No source was found for these:
+
+- **Plants:** how fast cushion moss grows, how long each plant lives on without water or light, at what light the dry-loving ones burn, how much light each needs in the shade of others, and how long a shoot or a leaf lives
+- **Turning and shaking:** how hard a pull each plant and the soil can take, how much slower a shaken plant grows, how many pieces take root, how quickly the soil levels
+- **Air:** how much gets through each container's mouth, vents and seams, and how much of the fog a door or a lid keeps in
+- **The rest:** how often a gnat finds an open jar, how bright the lamp is next to the window, how much the ground differs from jar to jar, and when a container counts as full

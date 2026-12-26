@@ -116,7 +116,7 @@ START_FLOWER = "lily"
 RECENT = 3  # bouquets remembered (in memory, this run only), so going back to one needs no build
 MAX_STEP = 0.05  # seconds: a stalled frame doesn't make the sand jump
 # The change-over is a timeline, not physics: it keeps to the clock down to 4 frames a second, so a slow
-# machine doesn't stretch its 2.8 s (web/bouquet.js CHANGE_MAX_STEP).
+# machine doesn't stretch its 2.8 s (web/garden/bouquet.js CHANGE_MAX_STEP).
 CHANGE_MAX_STEP = 0.25
 
 

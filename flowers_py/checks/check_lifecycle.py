@@ -7,7 +7,7 @@
    small steps of the look (but where nothing shows: the start of the next round).
 4. Stress makes a plant bloom poorer and wither sooner, never stops its life; and it heals.
 5. The life bar: any day can be shown and gives that day's look; let go before full bloom it grows on quickly.
-6. The same everywhere: the page's copy (web/lifecycle.js, in node, if installed) lives the same lives.
+6. The same everywhere: the page's copy (web/garden/lifecycle.js, in node, if installed) lives the same lives.
 """
 import json
 import os
@@ -139,7 +139,7 @@ for kind in L.KINDS:
         odd.look()
 expect(True, "a plant without leaves or roots of its own lives too")
 
-print("the page lives the same (web/lifecycle.js in node):")
+print("the page lives the same (web/garden/lifecycle.js in node):")
 node = shutil.which("node")
 if not node:
     print("  (node not found: the page's copy not compared)")
@@ -182,10 +182,10 @@ const texts = flowers.map(f => [M.kindOf(f), ...data.stages.map((_, i) => M.stag
 console.log(JSON.stringify({ lives, texts }));
 """
     flowers = [f.type for f in catalog.FLOWERS]
-    run = subprocess.run([node, "-e", js, os.path.join(HERE, "web", "lifecycle.js")],
+    run = subprocess.run([node, "-e", js, os.path.join(HERE, "..", "web", "garden", "lifecycle.js")],
                          input=json.dumps([L.life_data(), plans, flowers]), capture_output=True, text=True, encoding="utf-8")
     if run.returncode != 0:
-        expect(False, "node ran web/lifecycle.js: " + run.stderr.strip()[-300:])
+        expect(False, "node ran web/garden/lifecycle.js: " + run.stderr.strip()[-300:])
     else:
         page = json.loads(run.stdout)
         for (kind, growth, plan), theirs in zip(plans, page["lives"]):

@@ -1,6 +1,6 @@
 """Where the part labels and their arrows go on screen, every frame.
 
-The page (web/labels.js, layoutLabels) does the same in JavaScript; keep
+The page (web/garden/labels.js, layoutLabels) does the same in JavaScript; keep
 the two alike. Sizes are pixels; `scale` is pixels per logical (CSS) pixel.
 
 Each label (geometry/labels.py) has a few anchors: points of the bouquet
@@ -165,7 +165,7 @@ class LabelLayout:
         for side in (1, -1):
             stack_column([o for o in out if o["side"] == side], avoid, bottom, scale)
         # The open card: placed from this layout (so it never chases labels moving out of its way), then the
-        # other labels move out of its way. Same as web/labels.js layoutLabels.
+        # other labels move out of its way. Same as web/garden/labels.js layoutLabels.
         self.card_at = None
         if open_label is not None and card_size is not None and open_label < len(out) and out[open_label]["goal"] > 0.01:
             o, (cw, ch) = out[open_label], card_size
@@ -197,7 +197,7 @@ def stack_column(labels, avoid, bottom, scale=1.0, blocks=()):
     they must not overlap either (the open card, its label): a label in a
     block's way goes above it if there is room, else below. Returns the labels
     that still don't fit (they overlap a block, or are pushed off the top).
-    Same as web/labels.js stackColumn."""
+    Same as web/shared/cards.js stackColumn."""
     space, top0 = SPACE * scale, TOP * scale
     column = sorted(labels, key=lambda o: o["natural"])
 
@@ -234,7 +234,7 @@ def stack_column(labels, avoid, bottom, scale=1.0, blocks=()):
 def clear_card(out, open_label, card, avoid, bottom, scale=1.0):
     """The open card's way cleared: each side's labels stacked again around it
     and its label (which stay put); those with no room left on their side go
-    to the other side (once). Same as web/labels.js clearCard."""
+    to the other side (once). Same as web/shared/cards.js clearCard."""
     o = open_label
     blocks = (card, (o["x"], o["y"], o["x"] + o["w"], o["y"] + o["h"]))
     side = o["side"]
@@ -253,7 +253,7 @@ def card_place(label, card_w, card_h, width, height, scale=1.0, others=(), avoid
     way (`avoid`: (x0, y0, x1, y1) rectangles), fits in the window above `floor`
     (the growth slider, pixels) without covering the menu or its own label.
     None fits (a small window): the first, inside the window. Same as
-    web/labels.js cardPlace."""
+    web/shared/cards.js cardPlace."""
     gap, edge = CARD_GAP * scale, EDGE * scale
     bottom = height if floor is None else min(height, floor)
 

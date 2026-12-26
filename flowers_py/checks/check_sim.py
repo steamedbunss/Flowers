@@ -105,9 +105,9 @@ def end_of(sim):
 
 
 def page():
-    """The page's model (web/sim.js, in node) plays every run exactly as the desktop's: the same scenarios,
+    """The page's model (web/garden/sim.js, in node) plays every run exactly as the desktop's: the same scenarios,
     the same careful and idle runs to the last bit, and replays."""
-    print(f"the page plays the same (web/sim.js in node; seeds 1..{PAGE_SEEDS} of each mode):")
+    print(f"the page plays the same (web/garden/sim.js in node; seeds 1..{PAGE_SEEDS} of each mode):")
     node = shutil.which("node")
     if not node:
         print("  (node not found: the page's model not compared)")
@@ -135,10 +135,10 @@ def page():
     with open(data, "w", encoding="utf-8") as f:
         json.dump(S.sim_data(), f)
     js = r"""
-const { makeSimModel } = require(process.argv[1]);
-const M = makeSimModel(JSON.parse(require('fs').readFileSync(process.argv[2], 'utf8')));
+const { makeSimModel } = require(process.argv[1]), { Rng } = require(process.argv[4]);
+const M = makeSimModel(JSON.parse(require('fs').readFileSync(process.argv[2], 'utf8')), Rng);
 const end = s => [s.ticks, s.health, s.roots, s.growth, s.cond.water, s.cond.temp, s.result, s.bloom, s.dormant, s.log];
-const r = new M.Rng(12345), out = { rng: [r.uint(), r.uint(), r.uint(), r.uint(), r.uint()], runs: {} };
+const r = new Rng(12345), out = { rng: [r.uint(), r.uint(), r.uint(), r.uint(), r.uint()], runs: {} };
 for (const mode of M.D.MODE_ORDER) for (let seed = 1; seed <= +process.argv[3]; seed++) {
   const hints = [], told = act => s => { const h = M.hint(s); if (s.ticks % 50 === 0) hints.push(h[1]); return act ? h[0] : null; };
   const sc = M.makeScenario(mode, seed), bot = M.play(sc, told(true)), idle = M.play(sc, told(false));
@@ -148,10 +148,10 @@ for (const mode of M.D.MODE_ORDER) for (let seed = 1; seed <= +process.argv[3]; 
 }
 console.log(JSON.stringify(out));
 """
-    run = subprocess.run([node, "-e", js, os.path.join(here, "web", "sim.js"), data, str(PAGE_SEEDS)],
+    run = subprocess.run([node, "-e", js, os.path.join(here, "..", "web", "garden", "sim.js"), data, str(PAGE_SEEDS), os.path.join(here, "..", "web", "shared", "random.js")],
                          capture_output=True, text=True, encoding="utf-8")
     if run.returncode:
-        expect(False, "web/sim.js runs in node: " + run.stderr.strip()[-400:])
+        expect(False, "web/garden/sim.js runs in node: " + run.stderr.strip()[-400:])
         return
     out = json.loads(run.stdout)
     expect(out["rng"] == py["rng"], f"the random numbers are the same ({py['rng'][:2]}...)")

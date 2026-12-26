@@ -36,7 +36,7 @@ LEAF_OPEN = 1.2    # a leaf unrolls in this long (render/motion.py LEAF_OPEN)
 HEAD_OPEN = 1.8    # a head swells and opens in this long (render/motion.py HEAD_OPEN)
 HEAD, LEAF = 1.0, 2.0   # the length of a point's opening axis says which way it opens
 # The page packs each point's piece (1..MAX_PIECES, 0: none) into its code as
-# PIECE_CODE x piece (web/web_entry.py; render/motion.py GLSL_OPEN).
+# PIECE_CODE x piece (web/garden/web_entry.py; render/motion.py GLSL_OPEN).
 MAX_PIECES, PIECE_CODE = 24, 32768.0
 SAMPLES = 256      # points along each stem's curve, to measure distances on it
 

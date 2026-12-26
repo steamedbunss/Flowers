@@ -2,12 +2,14 @@
 
 The page runs this folder's Python code in the browser (Pyodide). It carries
 a copy of the code it needs (catalog.py, geometry/*.py, render/wind.py,
-render/fit.py and web/web_entry.py), so it opens with a double-click like Flowers.html, no
+render/fit.py and web/garden/web_entry.py), so it opens with a double-click like Flowers.html, no
 server. Run this again after changing that code or the page itself
-(web/template.html and the files it pulls in: web/*.css, web/*.js):
+(web/template.html and the files it pulls in: web/shared/ for all places,
+web/garden/ for the Garden and Flower Sim, web/jar/ for the Jar Garden):
 
     python build_web.py
 """
+import base64
 import json
 import os
 import re
@@ -19,29 +21,47 @@ from geometry import lighting  # noqa: E402
 from version import __version__  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-TEMPLATE = os.path.join(HERE, "web", "template.html")
+WEB = os.path.join(os.path.dirname(HERE), "web")   # the page's own files
+TEMPLATE = os.path.join(WEB, "template.html")
 OUT = os.path.join(os.path.dirname(HERE), "Flower Garden.html")
-# The page's parts (web/page.css, web/worker.js, web/core.js ...): a line /*@FILE:name@*/ in the template is
-# replaced by web/name, in place and in order, so they run exactly as if they were one file. The main script's
-# parts share one <script>: what one defines, the later ones use.
-FILE_LINE = re.compile(r"^/\*@FILE:([\w.-]+)@\*/$", re.M)
+# The page's parts: a line /*@FILE:shared/core.js@*/ in the template is replaced by web/shared/core.js, in place and in
+# order, so they run exactly as if they were one file. The scripts share one <script>: what one defines, the later ones
+# use. A line <!--@FILE:garden/garden.html#labels@--> is replaced by the part of that file under <!--@PART:labels@-->.
+FILE_LINE = re.compile(r"^/\*@FILE:([\w./-]+)@\*/$", re.M)
+PART_LINE = re.compile(r"^<!--@FILE:([\w./-]+)#(\w+)@-->$", re.M)
+
+
+def read_part(name):
+    with open(os.path.join(WEB, name), encoding="utf-8") as f:
+        return f.read().removesuffix("\n")
+
+
+def with_markup(page):
+    """The template with each <!--@FILE:...#name@--> line replaced by that part."""
+    def markup(match):
+        name, wanted = match.groups()
+        parts = re.split(r"^<!--@PART:(\w+)@-->\n", read_part(name), flags=re.M)   # (what is before the first, then name, part, name, part ...)
+        parts = dict(zip(parts[1::2], parts[2::2]))
+        if wanted not in parts:
+            raise SystemExit(f"web/{name} has no part {wanted}")
+        return parts[wanted].removesuffix("\n")
+    return PART_LINE.sub(markup, page)
 
 
 def with_parts(page):
-    """The template with each /*@FILE:name@*/ line replaced by web/name."""
+    """The whole page: the template with every such line replaced by what it names."""
     def part(match):
-        with open(os.path.join(HERE, "web", match.group(1)), encoding="utf-8") as f:
-            text = f.read()
+        text = read_part(match.group(1))
         if "</script" in text.lower():
             raise SystemExit(f"web/{match.group(1)} must not contain </script (it would end the page's script)")
-        return text[:-1] if text.endswith("\n") else text
-    return FILE_LINE.sub(part, page)
+        return text
+    return FILE_LINE.sub(part, with_markup(page))
 
 
 def sources():
     """Path inside Pyodide -> source text."""
     files = {"catalog.py": "catalog.py", "render/wind.py": "render/wind.py", "render/fit.py": "render/fit.py",
-             "web_entry.py": "web/web_entry.py"}
+             "web_entry.py": os.path.join(WEB, "garden", "web_entry.py")}
     for name in sorted(os.listdir(os.path.join(HERE, "geometry"))):
         if name.endswith(".py"):
             files["geometry/" + name] = "geometry/" + name
@@ -49,6 +69,15 @@ def sources():
     for path, disk in files.items():
         with open(os.path.join(HERE, disk), encoding="utf-8") as f:
             out[path] = f.read()
+    return out
+
+
+def soil_pictures():
+    """The Jar's soil, a photo scan (web/jar/soil/, see web/jar/ground.js): name -> the picture as a data: address."""
+    out = {}
+    for name in ("colour", "relief", "more"):
+        with open(os.path.join(WEB, "jar", "soil", name + ".webp"), "rb") as f:
+            out[name] = "data:image/webp;base64," + base64.b64encode(f.read()).decode("ascii")
     return out
 
 
@@ -67,6 +96,7 @@ def page_text():
     from geometry import sim
     from geometry import clock
     from geometry import lifecycle, story
+    from flower_info import info_data
     from ui.sidebar import sidebar_data
     from render import motion, wind
     from render import weather as particles
@@ -122,20 +152,18 @@ def page_text():
         "/*@SIM@*/{}": script_json(sim.sim_data()),
         "/*@STAKE@*/[]": script_json([round(float(v), 4) for v in __import__("numpy").hstack(
             __import__("geometry.stake", fromlist=["build_stake"]).build_stake()).ravel()]),
-        "/*@SIM_JS@*/": open(os.path.join(HERE, "web", "sim.js"), encoding="utf-8").read().replace("</", "<\\/"),
         "/*@STORY@*/{}": script_json(story.story_data()),
-        "/*@STORY_JS@*/": open(os.path.join(HERE, "web", "story.js"), encoding="utf-8").read().replace("</", "<\\/"),
+        "/*@INFO@*/{}": script_json(info_data()),
         "/*@CLOCK@*/{}": script_json(clock.clock_data()),
         "/*@LIFE@*/{}": script_json(lifecycle.life_data()),
-        "/*@LIFE_JS@*/": open(os.path.join(HERE, "web", "lifecycle.js"), encoding="utf-8").read().replace("</", "<\\/"),
         "/*@SIDEBAR@*/{\"groups\": [], \"icons\": {}, \"tips\": {}}": script_json(sidebar_data()),
-        "/*@CLOCK_JS@*/": open(os.path.join(HERE, "web", "clock.js"), encoding="utf-8").read().replace("</", "<\\/"),
+        "/*@JAR_SOIL@*/{}": script_json(soil_pictures()),
         "/*@SOILS@*/{}": script_json({"soils": catalog.SOILS, "notes": catalog.SOIL_NOTES, "fade": motion.SOIL_FADE,
                                       "firstId": motion.SOIL_FIRST_ID, "layerAlpha": motion.LAYER_ALPHA}),
     }
     for marker, value in values.items():
         if page.count(marker) != 1:
-            raise SystemExit(f"{marker} should be in web/template.html or its parts (web/*.js) once")
+            raise SystemExit(f"{marker} should be in web/template.html or its parts once")
         page = page.replace(marker, value)
     return page
 

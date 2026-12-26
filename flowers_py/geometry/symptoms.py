@@ -13,7 +13,7 @@ symptom_card(part, stress, needs_note, harmed) -> (title, text, note) or None
 The roots are only "at risk" (RISKS) until the harm is real: in the Sim, once
 HARMED roots are lost; in the Garden, which has no such count, from HARMS_AT.
 needs_note(title, needs) -> that note, from conditions.Needs.
-The page has the same (web/controls.js symptomCard; CARDS goes over in
+The page has the same (web/garden/labels.js symptomCard; CARDS goes over in
 build_web.py's conditions data).
 """
 from .conditions import SHOWS, STRESSES

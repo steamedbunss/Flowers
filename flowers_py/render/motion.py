@@ -150,7 +150,7 @@ WIND = """
 # depth is squeezed into the nearest HI_DEPTH of the depth range (it keeps its
 # own order inside, so the part still covers itself correctly):
 #     z_ndc' = -1 + HI_DEPTH (z_ndc + 1)
-# The page does the same (web/shaders.js).
+# The page does the same (web/garden/shaders.js).
 ROOTS_ID = 10
 HI_GAIN, HI_LIFT, HI_DIM = 1.3, 0.08, 0.55
 HI_DEPTH = 0.001
@@ -191,7 +191,7 @@ HI_FRAG = (f"\n  vec3 hiLit = min(ambientColor * {HI_GAIN} + {HI_LIFT}, vec3(1.0
 #     shown = (uGrow >= born),   glow = shown (1 - smoothstep(0, uGrowGlow, uGrow - born))
 # uGrowGlow = GROW_GLOW x the growth speed: the glow lasts GROW_GLOW seconds
 # whatever the speed (the clock runs 2x at 2x speed). The page has the same code
-# (web/shaders.js).
+# (web/garden/shaders.js).
 GROW_GLOW = 0.35
 GROW_DEC = "in float born;\nout float growShow;\nout float growGlow;\n"
 # Once all its petals have dropped (uVital.w 1, the Garden's life cycle: geometry/lifecycle.py) the clock only runs
@@ -228,7 +228,7 @@ LEAF_SIZE, LEAF_FOLD = 0.2, 0.15
 # The page (WebGL 1) has no room for pivot and axis on every point: each
 # point carries its piece's number (1.., 0: none) in its code and the pieces'
 # pivots and axes are uniform arrays of at most MAX_PIECES (geometry/growth.py,
-# web/web_entry.py pieces).
+# web/garden/web_entry.py pieces).
 GLSL_OPEN = f"""
 vec4 openUp(vec3 p, vec3 pivot, vec3 axisK, float born, float grow) {{
   float kind = length(axisK);
